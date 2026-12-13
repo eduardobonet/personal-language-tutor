@@ -10,14 +10,14 @@ description: >-
 
 # Verify Worksheet & Checkpoint Answers (`road_to_B1/<lang>/`)
 
-Use this workflow whenever checking Eduardo's answers in any interactive PWA Markdown submission (`road_to_B1/<lang>/worksheets/submissions/<id>_r<N>_*.md`, paired with the hidden `:::answer-key` in `road_to_B1/<lang>/worksheets/<id>.md`), any `.docx` worksheet (`road_to_B1/<lang>/lesXX/oefeningen/*.docx`), or any held-out checkpoint (`road_to_B1/<lang>/checkpoints/*.docx`). Default `<lang>` to `nl` when unspecified.
+Use this workflow whenever checking Eduardo's answers in any single-file interactive PWA Markdown worksheet (`road_to_B1/<lang>/worksheets/<id>.md`, which contains Eduardo's `> **Ronde N (qK):**` responses AND the hidden `:::answer-key ... :::` at the bottom), any `.docx` worksheet (`road_to_B1/<lang>/lesXX/oefeningen/*.docx`), or any held-out checkpoint (`road_to_B1/<lang>/checkpoints/*.docx`). Default `<lang>` to `nl` when unspecified.
 
-> **PWA Markdown Feedback Loop (`worksheets/submissions/`):**
-> When grading a PWA `.md` submission (`status: submitted`, `round: N`):
-> 1. Keep every original question and Eduardo's `> **Ronde N:** ...` history intact.
-> 2. On solid/passed items: remove the input marker and add `> **Status:** ✅ Goed!`.
-> 3. On items needing a 2nd/3rd chance: add `> **Feedback (Ronde N):** <strict Level 1 light hint in target language>` and keep the `[[input:qK]]` / `[[radio:qK]]` / `[[check:qK]]` / `[[textarea:qK]]` marker open right underneath so the PWA renders a fresh retry box!
-> 4. Save the updated file in `road_to_B1/<lang>/worksheets/submissions/<id>_r<N+1>_feedback.md` with `round: <N+1>` and `status: feedback` (or `<id>_r<N>_done.md` with `status: done` once all items are complete!). The PWA immediately highlights it as **`FEEDBACK · R2`** so Eduardo can submit his next round right on his phone.
+> **Single-File PWA Markdown Feedback Loop (`worksheets/<id>.md`):**
+> When grading a PWA `.md` worksheet (`status: submitted`, `round: N`):
+> 1. Edit the **same file** (`road_to_B1/<lang>/worksheets/<id>.md`) in place — keep every original question, Eduardo's `> **Ronde N (qK):** ...` history, and the `:::answer-key ... :::` block at the bottom intact.
+> 2. On solid/passed items: remove the `[[input:...]]` / `[[radio:...]]` / `[[check:...]]` / `[[textarea:...]]` marker (keeping options and `> **Ronde N (qK):** ...`) and add `> **Status:** ✅ Goed!`.
+> 3. On items needing a 2nd/3rd chance: add `> **Feedback (Ronde N):** <strict Level 1 light hint in target language>` right after `> **Ronde N (qK):** ...`, and place a clean retry marker (`[[input:qK | ...]]` / `[[radio:qK]]` with all `- ( )` unchecked / `[[check:qK]]` with all `- [ ]` unchecked / `[[textarea:qK]]`) right underneath so the PWA renders a fresh retry box!
+> 4. Update frontmatter to `round: <N+1>`, `status: feedback`, `answered: 0/<open_count>`, and `updated_at: <ISO>` (or `status: done` once all items are complete!). The PWA immediately highlights it as **`FEEDBACK · R2`** across all devices.
 
 The #1 goal of Round 1 verification is **productive retrieval without spoilers**: give just enough of a pointer for Eduardo to diagnose and repair his own sentence—never hand him letters, stems, rhyming hints, or pre-assembled word fragments that let him reconstruct the answer mechanically.
 

@@ -16,7 +16,7 @@ An evidence-based, multi-language tutoring workspace that turns weekly tutor les
 │   ├── nl/                              # Dutch (active)
 │   │   ├── index.docx                   # Running curriculum log, qualitative mastery & watchlist
 │   │   ├── qmatrix.xlsx                 # Learnable Topic Tracker (+ auto-exported tracker.json for PWA)
-│   │   ├── worksheets/                  # Interactive Markdown worksheets (*.md) + submissions/ (rounds & agent feedback)
+│   │   ├── worksheets/                  # Single-file interactive Markdown worksheets (*.md: drafts, rounds, feedback & answer key)
 │   │   ├── les01/, les02/, ...          # One folder per lesson (PDF + overview + live voice brief)
 │   │   │   ├── overzicht_YYYY-MM-DD.docx
 │   │   │   ├── live_voice_prompt.docx
@@ -67,7 +67,7 @@ python3 -m venv .venv
 ### 4. Hands-Free Duet PWA + Google Drive Sign-In (GitHub Pages & Google Cloud Console)
 `docs/duet/` is an **installable Android WebAPK PWA** (100% static, zero backend) routed by URL (`<site>/nl`, `<site>/it`, or `<site>/duet/<lang>`) with 3 tabs:
 - **Duet**: Loads `.duet.json` drills + `catalog.json` from `road_to_B1/<lang>/audio/drills/`, recommends your next unplayed/due drill across 50+ drills, records mixed `.webm` audio with lock-screen WebAudio timing, and uploads to `audio/inbox/`.
-- **Practice**: Renders interactive Markdown worksheets (`road_to_B1/<lang>/worksheets/*.md`) with text boxes, radio choices, checkboxes, `?` flags, multi-round agent feedback, and Drive submission saving (`worksheets/submissions/`).
+- **Practice**: Renders single-file interactive Markdown worksheets (`road_to_B1/<lang>/worksheets/*.md`) with text boxes, radio choices, checkboxes, `?` flags, auto-saved cross-device progress, submitted round tags, and in-place multi-round agent feedback.
 - **Tracker**: Displays your live **Learnable Topic Tracker** (`road_to_B1/<lang>/tracker.json`, auto-exported by `sheet_tools.py`).
 
 Because browser mic recording and Google OAuth require **HTTPS**, complete these steps once:

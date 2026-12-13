@@ -560,26 +560,42 @@ class TestDuetWebPWA(unittest.TestCase):
         if (!sub.includes("- [x] daarom") || !sub.includes("- [ ] omdat")) throw new Error("Bad checkbox state");
         if (!sub.includes("- (x) A) Sorry")) throw new Error("Bad radio state");
         if (!sub.includes("**Ronde 2 (q2):** Ik blijf thuis")) throw new Error("Missing Ronde 2 input answer");
-        // Test partial submission round-trip resume (answers + multi-line + unsure + unanswered skipped + ignores Ronde 1 callouts)
-        const partialSub = P.buildSubmissionMarkdown(
+        if (!sub.includes(":::answer-key") || !sub.includes("Na 'omdat' gaan alle")) throw new Error("Answer key lost on serialize!");
+        // Test single-file draft save -> reload across devices (preserves [[draft:...]], (x), [x], unsure, and :::answer-key)
+        const draftMd = P.serializeWorksheetMarkdown(
           doc,
           {{ q2: "", q3: ["daarom", "toch"], q4: "A) Sorry, ik ben te laat, omdat de trein vertraging had.", q5: "Regel 1\\nRegel 2" }},
           {{ q5: true }},
-          "2026-12-13 17:58"
+          "draft",
+          "2026-12-13T17:58:00.000Z"
         );
-        const restored = P.extractAnswersFromSubmissionMarkdown(partialSub, doc);
-        if (restored.answeredCount !== 3) throw new Error("Expected 3 restored answers, got " + restored.answeredCount);
-        if (restored.answers.q2 !== undefined) throw new Error("Empty q2 should remain unanswered (must ignore Ronde 1 history)");
-        if (JSON.stringify(restored.answers.q3) !== JSON.stringify(["daarom", "toch"])) throw new Error("Checkbox resume failed");
-        if (!restored.answers.q4 || !restored.answers.q4.startsWith("A) Sorry")) throw new Error("Radio resume failed: " + restored.answers.q4);
-        if (restored.answers.q5 !== "Regel 1\\nRegel 2") throw new Error("Multi-line textarea resume failed: " + restored.answers.q5);
-        if (!restored.unsure.q5) throw new Error("Unsure flag resume failed");
-        const merged = P.mergeDraftStates(
-          {{ ts: 100, answers: {{ q1: "old", q2: "local only" }}, unsure: {{ q2: true }} }},
-          {{ ts: 200, answers: {{ q1: "newer from drive" }}, unsure: {{ q1: true }}, source: "drive" }}
-        );
-        if (merged.answers.q1 !== "newer from drive" || merged.answers.q2 !== "local only" || merged.source !== "drive") {{
-          throw new Error("Draft merge failed: " + JSON.stringify(merged));
+        if (!draftMd.includes("status: feedback") || !draftMd.includes("answered: 3/4")) throw new Error("Bad draft frontmatter");
+        if (!draftMd.includes("[[draft:q5]]") || !draftMd.includes(":::answer-key")) throw new Error("Missing draft block or answer key");
+        const reparsedDraft = P.parseWorksheetMarkdown(draftMd);
+        if (reparsedDraft.cleanBody.includes(":::answer-key")) throw new Error("Answer key leaked after reload!");
+        const restored = P.extractInitialState(reparsedDraft);
+        if (restored.answers.q2 !== undefined) throw new Error("Empty q2 should remain unanswered");
+        if (JSON.stringify(restored.answers.q3) !== JSON.stringify(["daarom", "toch"])) throw new Error("Checkbox draft reload failed");
+        if (!restored.answers.q4 || !restored.answers.q4.startsWith("A) Sorry")) throw new Error("Radio draft reload failed");
+        if (restored.answers.q5 !== "Regel 1\\nRegel 2") throw new Error("Multi-line textarea draft reload failed: " + restored.answers.q5);
+        if (!restored.unsure.q5) throw new Error("Unsure flag draft reload failed");
+        // Test re-edit of submitted single file (must not duplicate Ronde 2 callouts)
+        const reparsedSub = P.parseWorksheetMarkdown(sub);
+        const subInit = P.extractInitialState(reparsedSub);
+        if (subInit.answers.q2 !== "Ik blijf thuis, omdat ik een drukke week heb gehad.") throw new Error("Submitted answer reload failed");
+        const resub = P.serializeWorksheetMarkdown(reparsedSub, subInit.answers, subInit.unsure, "submit", "2026-12-13T18:10:00.000Z");
+        if ((resub.match(/\\*\\*Ronde 2 \\(q2\\):\\*\\*/g) || []).length !== 1) throw new Error("Duplicate Ronde 2 callout on resubmit!");
+        // Test cross-device Web -> Mobile -> Web stale draft protection
+        const tWeb = Date.parse("2026-12-13T17:00:00.000Z");
+        const tMobile = Date.parse("2026-12-13T18:00:00.000Z");
+        if (P.shouldUseLocalOfflineDraft({{ ts: tWeb, round: 1 }}, {{ status: "submitted", round: 1, updated_at: "2026-12-13T18:00:00.000Z" }}, tMobile)) {{
+          throw new Error("Stale web draft must NEVER override submitted mobile worksheet");
+        }}
+        if (P.shouldUseLocalOfflineDraft({{ ts: tWeb, round: 1 }}, {{ status: "in_progress", round: 1, updated_at: "2026-12-13T18:00:00.000Z" }}, tMobile)) {{
+          throw new Error("Older web draft must NEVER override newer mobile in_progress Drive file");
+        }}
+        if (!P.shouldUseLocalOfflineDraft({{ ts: tMobile + 10000, round: 1 }}, {{ status: "in_progress", round: 1, updated_at: "2026-12-13T18:00:00.000Z" }}, tMobile)) {{
+          throw new Error("Newer offline buffer should be restored");
         }}
         if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
         if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
