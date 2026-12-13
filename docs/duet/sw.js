@@ -1,4 +1,4 @@
-const CACHE = "language-duet-v11";
+const CACHE = "language-duet-v12";
 const ASSETS = [
   "./",
   "./index.html",
@@ -31,23 +31,28 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations so installed Android PWAs pick up updates automatically,
-  // falling back to cached index.html offline (including ?lang=nl / ?demo=1 query URLs).
-  if (e.request.mode === "navigate" || (e.request.headers.get("accept") || "").includes("text/html")) {
+  const isNav = e.request.mode === "navigate" || (e.request.headers.get("accept") || "").includes("text/html");
+  const isCode = /\.(html|js|json|md)$/i.test(url.pathname) && !url.pathname.endsWith(".duet.json");
+
+  // Network-first for HTML & app JS/JSON/MD so updates appear immediately on refresh,
+  // while falling back to cache offline.
+  if (isNav || isCode) {
     e.respondWith(
-      fetch(e.request)
+      fetch(new Request(e.request, { cache: "no-cache" }))
         .then((resp) => {
           if (resp && resp.ok) {
             const copy = resp.clone();
-            caches.open(CACHE).then((c) => c.put("./index.html", copy)).catch(() => {});
+            const cacheKey = isNav ? "./index.html" : e.request;
+            caches.open(CACHE).then((c) => c.put(cacheKey, copy)).catch(() => {});
           }
           return resp;
         })
-        .catch(() => caches.match("./index.html", { ignoreSearch: true }))
+        .catch(() => caches.match(isNav ? "./index.html" : e.request, { ignoreSearch: true }))
     );
     return;
   }
 
+  // Cache-first for static binaries (icons, sample audio bundle)
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((cached) => cached || fetch(e.request))
   );
