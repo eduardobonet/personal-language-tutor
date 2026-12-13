@@ -652,6 +652,50 @@ def cmd_write(args: argparse.Namespace) -> int:
     resolved = out_path.resolve()
     rel = resolved.relative_to(ROOT_DIR) if resolved.is_relative_to(ROOT_DIR) else out_path
     print(f"Wrote {rel} (mtime={mtime_str}, mtime_ns={st.st_mtime_ns})")
+    if out_path.name.lower() == "qmatrix.xlsx":
+        tj = export_tracker_json(out_path)
+        tj_rel = tj.resolve().relative_to(ROOT_DIR) if tj.resolve().is_relative_to(ROOT_DIR) else tj
+        print(f"Synced PWA tracker JSON: {tj_rel}")
+    return 0
+
+
+def export_tracker_json(xlsx_path: Path, out_json: Path | None = None) -> Path:
+    """Export a lightweight PWA-friendly tracker.json companion next to qmatrix.xlsx."""
+    wb = read_xlsx(xlsx_path)
+    by_key: dict[str, dict[str, Any]] = {}
+    for s in wb.get("sheets", []):
+        name = s.get("name", "")
+        low = name.lower()
+        if "tier 1" in low or "active" in low:
+            by_key["active"] = s
+        elif "trend" in low or "matrix" in low:
+            by_key["trend"] = s
+        elif "tier 2" in low or "roadmap" in low:
+            by_key["roadmap"] = s
+        elif "audit" in low:
+            by_key["audit"] = s
+    payload = {
+        "version": 1,
+        "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "source": xlsx_path.name,
+        "sheets": by_key,
+    }
+    target = out_json if out_json is not None else (xlsx_path.parent / "tracker.json")
+    tmp = target.with_name(f".{target.name}.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(target)
+    return target
+
+
+def cmd_export_json(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    if not path.exists():
+        print(f"Error: {path} not found", file=sys.stderr)
+        return 1
+    out = Path(args.out) if args.out else None
+    written = export_tracker_json(path, out)
+    rel = written.resolve().relative_to(ROOT_DIR) if written.resolve().is_relative_to(ROOT_DIR) else written
+    print(f"Exported {rel} ({written.stat().st_size} B)")
     return 0
 
 
@@ -754,6 +798,11 @@ def main() -> int:
     p_check = sub.add_parser("check", help="Check Google Drive staging activity and .xlsx sync timestamps.")
     p_check.add_argument("path", nargs="?", default="road_to_B1", help="File or directory to check")
     p_check.set_defaults(func=cmd_check)
+
+    p_exp = sub.add_parser("export-json", help="Export a lightweight PWA tracker.json next to qmatrix.xlsx.")
+    p_exp.add_argument("file", help="Path to qmatrix.xlsx")
+    p_exp.add_argument("--out", help="Optional output path (default: <xlsx_dir>/tracker.json)")
+    p_exp.set_defaults(func=cmd_export_json)
 
     args = parser.parse_args()
     return args.func(args)

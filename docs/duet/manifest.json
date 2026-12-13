@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Language Duet — Personalized Language Tutor",
-  "short_name": "Language Duet",
-  "description": "Hands-free 4-beat spoken language drills with Bluetooth controls and Google Drive sync.",
+  "name": "Personalized Language Tutor",
+  "short_name": "Lang Tutor",
+  "description": "Hands-free spoken Duet drills, interactive Markdown worksheets, and Learnable Topic Tracker.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -59,7 +59,7 @@ Use this workflow at the end of a study session (after Anki reviews, worksheet p
        - Append one dated row per active topic (`Date`, `Timestamp`, `KC Code`, `Priority`, `Modality` [`Written` or `Spoken`], `Batch Pass`, `Batch Opps`, `Batch %`, `Cum Pass`, `Cum Opps`, `Cum %`, `Cum TK Fix`, `Cum TK Opps`, `Cum TK %`, `? Flags`, `Anki Signal`, `Source / Batch`) with live `%` formulas.
      - **Tab 4 (`Tier 2 - B1 Roadmap`):** Preserve planned next-stage topics (promote a row to Tab 1 only when actively introduced in lessons).
      - **Tab 5 (`Audit History`):** Append a new dated session-level snapshot row (`Timestamp = YYYY-MM-DD HH:MM`, `Batch / Scope Audited`, `Modality`, `Total Opps`, `Tier 1 High 1st %`, `All KCs 1st %`, `? Flags`, `AnkiWeb Synced`, `Top Bottleneck`, `Key Highlights`).
-   - Write atomically with conflict protection using the `qmatrix.xlsx` `mtime_ns` captured in Step 1:
+   - Write atomically with conflict protection using the `qmatrix.xlsx` `mtime_ns` captured in Step 1 (`sheet_tools.py write` automatically refreshes `road_to_B1/<lang>/tracker.json` for the PWA Tracker tab!):
      ```bash
      python3 scripts/sheet_tools.py write road_to_B1/<lang>/qmatrix.xlsx --if-unchanged <qmatrix_mtime_ns> --input <scratch_json>
      ```

@@ -44,8 +44,13 @@ Follow this workflow to turn a raw lesson PDF/DOCX into a clean lesson folder `r
      - Add the lesson's decision-level sub-skills to the mastery table.
      - Log any new recurring traps in the watchlist.
 
-4. **Create weekly `.docx` practice worksheet & live voice brief (100% target language)**
-   - Pipe the worksheet Markdown directly into `python3 scripts/docx_tools.py write road_to_B1/<lang>/lesXX/oefeningen/oefening_<topic>.docx`. **Write the entire worksheet in clear A2/B1 target language** (instructions, hints, exercises, and hidden white-text Answer Key — no English instructions).
+4. **Create weekly interactive practice worksheet (`worksheets/*.md` for PWA) & live voice brief (100% target language)**
+   - Create `road_to_B1/<lang>/worksheets/lesXX_<topic>.md` using the PWA interactive Markdown format (`AGENTS.md`):
+     - Frontmatter (`id`, `title`, `lesson`, `type: worksheet`, `round: 1`, `status: open`, `focus_kcs`).
+     - Interactive controls: `[[input:qN | placeholder="..."]]` for sentence writing, `[[textarea:qN | placeholder="..."]]` for explanations/free writing, `[[radio:qN]]` (`- ( ) ...`) for single-choice & ShadowBox, and `[[check:qN]]` (`- [ ] ...`) for multi-select checks.
+     - Place the Answer Key inside a hidden `:::answer-key ... :::` block at the bottom (stripped automatically in the PWA, available for agent grading).
+     - *(Optionally also generate a `.docx` copy under `lesXX/oefeningen/` if Eduardo specifically asks for a printable/Google Docs version.)*
+   - **Write the entire worksheet in clear A2/B1 target language** (instructions, prompts, hints, and hidden Answer Key — no English instructions).
    - Include a one-line `?` confidence-flag tip at the top in the target language.
    - Follow a **Worked → Faded → Interleaved** progression:
      1. **Part 1 — Worked → Faded:** 1–2 solved examples showing explicit decision steps, followed by 2–3 partially scaffolded items.

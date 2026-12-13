@@ -1,9 +1,12 @@
-const CACHE = "language-duet-v10";
+const CACHE = "language-duet-v11";
 const ASSETS = [
   "./",
   "./index.html",
+  "./practice.js",
+  "./tracker.js",
   "./manifest.json",
   "./sample.duet.json",
+  "./sample_worksheet.md",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-512-maskable.png"

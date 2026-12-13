@@ -522,6 +522,51 @@ class TestDuetWebPWA(unittest.TestCase):
             self.assertEqual(r1.returncode, 0, r1.stderr)
             r2 = subprocess.run(["node", "--check", str(DOCS_DUET_DIR / "sw.js")], capture_output=True, text=True)
             self.assertEqual(r2.returncode, 0, r2.stderr)
+            r3 = subprocess.run(["node", "--check", str(DOCS_DUET_DIR / "practice.js")], capture_output=True, text=True)
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            r4 = subprocess.run(["node", "--check", str(DOCS_DUET_DIR / "tracker.js")], capture_output=True, text=True)
+            self.assertEqual(r4.returncode, 0, r4.stderr)
+
+    def test_practice_markdown_parser_and_submission_in_node(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        practice_js = str((DOCS_DUET_DIR / "practice.js").resolve())
+        tracker_js = str((DOCS_DUET_DIR / "tracker.js").resolve())
+        sample_md = str((DOCS_DUET_DIR / "sample_worksheet.md").resolve())
+        harness = f"""
+        const fs = require("fs");
+        const P = require({json.dumps(practice_js)});
+        const T = require({json.dumps(tracker_js)});
+        const raw = fs.readFileSync({json.dumps(sample_md)}, "utf8");
+        const doc = P.parseWorksheetMarkdown(raw);
+        if (doc.meta.id !== "sample_practice_nl") throw new Error("Bad id: " + doc.meta.id);
+        if (doc.meta.round !== 2 || doc.meta.status !== "feedback") throw new Error("Bad round/status");
+        if (doc.cleanBody.includes(":::answer-key") || doc.cleanBody.includes("Na 'omdat' gaan alle")) {{
+          throw new Error("Answer key leaked into rendered body!");
+        }}
+        if (doc.fields.length !== 4) throw new Error("Expected 4 fields, got " + doc.fields.length);
+        const types = doc.fields.map(f => f.type).join(",");
+        if (types !== "input,check,radio,textarea") throw new Error("Unexpected field types: " + types);
+        const feedbackCallouts = doc.blocks.filter(b => b.type === "callout" && b.kind === "feedback");
+        if (feedbackCallouts.length !== 1) throw new Error("Missing feedback callout");
+        const sub = P.buildSubmissionMarkdown(
+          doc,
+          {{ q2: "Ik blijf thuis, omdat ik een drukke week heb gehad.", q3: ["daarom", "toch"], q4: "A) Sorry, ik ben te laat, omdat de trein vertraging had.", q5: "Na omdat staat het werkwoord achteraan." }},
+          {{ q3: true }},
+          "2026-12-13 13:45"
+        );
+        if (!sub.includes("status: submitted") || !sub.includes("answered: 4/4")) throw new Error("Bad frontmatter");
+        if (!sub.includes("unsure: [q3]")) throw new Error("Missing unsure flag");
+        if (!sub.includes("- [x] daarom") || !sub.includes("- [ ] omdat")) throw new Error("Bad checkbox state");
+        if (!sub.includes("- (x) A) Sorry")) throw new Error("Bad radio state");
+        if (!sub.includes("**Ronde 2 (q2):** Ik blijf thuis")) throw new Error("Missing Ronde 2 input answer");
+        if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
+        if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
+        console.log("PRACTICE + TRACKER OK");
+        """
+        res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("PRACTICE + TRACKER OK", res.stdout)
 
     def test_silent_wav_header_and_b64_decoder_in_node(self) -> None:
         if not shutil.which("node"):
@@ -613,6 +658,12 @@ class TestLiveWorkspaceDataIntegrity(unittest.TestCase):
         t1 = wb["sheets"][0]
         self.assertIn("Spoken (1st-Pass)", t1["headers"])
         self.assertGreaterEqual(len(t1["rows"]), 18)  # 16 KCs + 2 TOTAL rows
+        tj = ROOT_DIR / "road_to_B1" / "nl" / "tracker.json"
+        if tj.exists():
+            td = json.loads(tj.read_text(encoding="utf-8"))
+            self.assertIn("active", td.get("sheets", {}))
+            self.assertIn("audit", td.get("sheets", {}))
+            self.assertIn("roadmap", td.get("sheets", {}))
 
     def test_index_docx_no_stray_asterisks(self) -> None:
         idx = ROOT_DIR / "road_to_B1" / "nl" / "index.docx"

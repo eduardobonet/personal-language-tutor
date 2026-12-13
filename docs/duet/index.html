@@ -249,13 +249,129 @@
     audio { width: 100%; margin-top: 8px; }
     .flag-list { font-size: 13px; color: var(--muted); padding-left: 18px; margin: 6px 0 0; }
     details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+    /* 3-tab App Navigation */
+    .app-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 5px;
+    }
+    .app-tab {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 9px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .app-tab.active {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: #60a5fa;
+    }
+    .nav-dot {
+      display: inline-block;
+      min-width: 18px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: #f59e0b;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    /* Interactive Markdown Practice */
+    .ws-h1 { font-size: 19px; margin: 12px 0 6px; }
+    .ws-h2 { font-size: 16px; margin: 16px 0 6px; color: #93c5fd; }
+    .ws-h3 { font-size: 14.5px; margin: 14px 0 6px; line-height: 1.4; }
+    .ws-p { font-size: 13.5px; color: var(--muted); margin: 4px 0 10px; line-height: 1.5; }
+    .ws-hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+    .ws-field { margin: 6px 0 14px; }
+    .ws-field-top { display: flex; gap: 8px; align-items: center; }
+    .ws-input { flex: 1; font-size: 15px; padding: 11px 12px; }
+    .ws-textarea { width: 100%; font-size: 14.5px; padding: 11px 12px; resize: vertical; font-family: inherit; }
+    .ws-options { display: flex; flex-direction: column; gap: 7px; }
+    .ws-opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      font-size: 14px;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+    .ws-opt input { margin-top: 2px; width: 18px; height: 18px; flex: 0 0 auto; }
+    .ws-opt.chosen { border-color: #60a5fa; background: rgba(59, 130, 246, 0.16); }
+    .ws-qflag {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ws-qflag.active { background: rgba(245, 158, 11, 0.24); border-color: #fbbf24; color: #fde68a; }
+    .ws-callout {
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 9px 12px;
+      border-radius: 10px;
+      margin: 6px 0;
+      border: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .ws-callout-attempt { color: #cbd5e1; border-left: 3px solid #64748b; }
+    .ws-callout-feedback { color: #fde68a; background: rgba(245, 158, 11, 0.12); border-color: rgba(251, 191, 36, 0.4); border-left: 3px solid #f59e0b; }
+    .ws-callout-status { color: #bbf7d0; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); }
+    /* Tracker (Q-Matrix) */
+    .tk-kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
+    .tk-kpi { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+    .tk-kpi-val { font-size: 22px; font-weight: 800; line-height: 1.1; }
+    .tk-kpi-lbl { font-size: 12px; font-weight: 700; margin-top: 3px; }
+    .tk-kpi-sub { font-size: 11px; color: var(--muted); }
+    .tk-card { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+    .tk-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; color: #93c5fd; }
+    .tk-name { font-size: 13.5px; font-weight: 600; margin-top: 4px; }
+    .tk-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .tk-bar-row { display: grid; grid-template-columns: 52px 1fr 86px; gap: 8px; align-items: center; font-size: 11.5px; }
+    .tk-bar-lbl { color: var(--muted); }
+    .tk-track { height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .tk-fill { height: 100%; border-radius: 999px; }
+    .tk-bar-val { text-align: right; font-variant-numeric: tabular-nums; color: #e2e8f0; }
+    .tk-meta { font-size: 11.5px; color: var(--muted); margin-top: 7px; }
+    .pct-good { color: #4ade80; }
+    .tk-fill.pct-good { background: #22c55e; }
+    .pct-mid { color: #fbbf24; }
+    .tk-fill.pct-mid { background: #f59e0b; }
+    .pct-low { color: #f87171; }
+    .tk-fill.pct-low { background: #ef4444; }
+    .pct-none { color: var(--muted); }
+    .tk-fill.pct-none { background: #475569; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: rgba(148, 163, 184, 0.16); padding: 1px 5px; border-radius: 4px; }
   </style>
 </head>
 <body>
   <main>
     <header class="row between">
       <div>
-        <h1>Language Duet</h1>
+        <h1>Language Tutor</h1>
         <div id="header-sub" class="sub">EN prompt &rarr; your NL try &rarr; native NL &rarr; shadow</div>
       </div>
       <div class="row" style="gap: 6px;">
@@ -265,9 +381,18 @@
       </div>
     </header>
 
+    <nav class="app-tabs" id="app-tabs" aria-label="App sections">
+      <button type="button" class="app-tab active" data-app-tab="duet">Duet</button>
+      <button type="button" class="app-tab" data-app-tab="practice">Practice <span id="practice-nav-badge" class="nav-dot hidden"></span></button>
+      <button type="button" class="app-tab" data-app-tab="tracker">Tracker</button>
+    </nav>
+
     <div id="https-warn" class="warn hidden">
       Microphone recording &amp; Google Drive sign-in require <strong>HTTPS</strong> or <strong>localhost</strong>.
     </div>
+
+    <!-- TAB 1: DUET -->
+    <div id="tab-duet" style="display:flex; flex-direction:column; gap:14px;">
 
     <!-- Setup Panel -->
     <section id="setup-panel" class="panel">
@@ -440,8 +565,78 @@
         <ul id="flags-list" class="flag-list"></ul>
       </div>
     </section>
+    </div><!-- /tab-duet -->
+
+    <!-- TAB 2: INTERACTIVE MARKDOWN PRACTICE -->
+    <div id="tab-practice" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <section id="practice-list-view" class="panel">
+        <div class="row between">
+          <strong style="font-size: 15px;">Practice Worksheets (.md)</strong>
+          <button id="practice-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="practice-status" class="sub" style="margin-top: 6px;">
+          Sign in to Google Drive (on the Duet tab) to load worksheets, or try the built-in sample below.
+        </div>
+        <div id="practice-list" class="drill-list" style="margin-top: 10px;"></div>
+
+        <details style="margin-top: 14px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 12px;" open>
+          <summary>Sample &amp; local Markdown worksheet</summary>
+          <div style="margin-top: 10px; display:flex; flex-direction:column; gap:10px;">
+            <button id="practice-sample-btn" class="btn btn-sm" type="button" style="width:100%;">Try Built-In Sample Worksheet (Demo)</button>
+            <label class="file-label" for="practice-file-input">
+              <span>Tap to open a local .md worksheet</span>
+              <input id="practice-file-input" type="file" accept=".md,.txt,text/markdown,text/plain" />
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section id="practice-form-view" class="panel hidden">
+        <div class="row between" style="margin-bottom: 10px;">
+          <button id="practice-back-btn" class="btn btn-sm" type="button">&larr; Worksheets</button>
+          <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
+        </div>
+        <strong id="practice-form-title" style="font-size: 17px; display:block;"></strong>
+        <div id="practice-form-progress" class="sub" style="margin-top: 4px; margin-bottom: 12px;"></div>
+
+        <div id="practice-form-body"></div>
+
+        <div id="practice-submit-ok" class="ok-box hidden" style="margin-top: 12px;"></div>
+        <div id="practice-submit-err" class="warn hidden" style="margin-top: 12px;"></div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top: 16px;">
+          <button id="practice-submit-btn" class="btn btn-primary" type="button">Submit Round 1 to Drive</button>
+          <button id="practice-download-btn" class="btn btn-sm hidden" type="button" style="width:100%;">Download Submission (.md)</button>
+        </div>
+      </section>
+    </div><!-- /tab-practice -->
+
+    <!-- TAB 3: LEARNABLE TOPIC TRACKER (Q-MATRIX) -->
+    <div id="tab-tracker" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <section class="panel">
+        <div class="row between">
+          <strong style="font-size: 15px;">Learnable Topic Tracker</strong>
+          <button id="tracker-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="tracker-status" class="sub" style="margin-top: 6px;">
+          Sign in to Google Drive (on the Duet tab) to view your live topic tracker.
+        </div>
+
+        <div id="tracker-summary" class="tk-kpi-grid hidden"></div>
+
+        <div id="tracker-subtabs" class="filter-bar hidden" style="margin-bottom: 12px;">
+          <button type="button" class="filter-chip active" data-tk-tab="active">Active Topics</button>
+          <button type="button" class="filter-chip" data-tk-tab="audit">Audit Log</button>
+          <button type="button" class="filter-chip" data-tk-tab="roadmap">B1 Roadmap</button>
+        </div>
+
+        <div id="tracker-content"></div>
+      </section>
+    </div><!-- /tab-tracker -->
   </main>
 
+  <script src="./practice.js"></script>
+  <script src="./tracker.js"></script>
   <script>
   (function() {
     "use strict";
@@ -478,6 +673,8 @@
     var currentLang = resolveLangFromUrl();
     var rootFolderId = "";
     var langFoldersCache = {};
+    var langFolderIdMap = {};
+    var driveReadyCallbacks = [];
     var allDrills = [];
     var activeFilter = "all";
     var selectedDriveFileId = "";
@@ -976,18 +1173,25 @@
       loadDrillFromDrive(pick.fileId, pick.filename);
     });
 
-    async function resolveAudioFolders() {
-      if (langFoldersCache[currentLang]) {
-        drillsFolderId = langFoldersCache[currentLang].drillsId;
-        inboxFolderId = langFoldersCache[currentLang].inboxId;
-        return;
-      }
+    async function getLangFolderId() {
+      if (langFolderIdMap[currentLang]) return langFolderIdMap[currentLang];
       if (!rootFolderId) {
         rootFolderId = await findFolder("road_to_B1", "");
         if (!rootFolderId) throw new Error("Could not find folder 'road_to_B1' in Google Drive.");
       }
       var langId = await findFolder(currentLang, rootFolderId);
       if (!langId) langId = await createFolder(currentLang, rootFolderId);
+      langFolderIdMap[currentLang] = langId;
+      return langId;
+    }
+
+    async function resolveAudioFolders() {
+      if (langFoldersCache[currentLang]) {
+        drillsFolderId = langFoldersCache[currentLang].drillsId;
+        inboxFolderId = langFoldersCache[currentLang].inboxId;
+        return;
+      }
+      var langId = await getLangFolderId();
       var audioId = await findFolder("audio", langId);
       if (!audioId) audioId = await createFolder("audio", langId);
       drillsFolderId = await findFolder("drills", audioId);
@@ -1118,6 +1322,9 @@
         driveConnectBtn.classList.add("hidden");
         driveRefreshBtn.classList.remove("hidden");
         await listDriveDrills();
+        driveReadyCallbacks.forEach(function(cb) {
+          try { cb(); } catch (_) {}
+        });
       } catch (err) {
         driveStatus.textContent = err.message;
       }
@@ -1142,6 +1349,53 @@
     if (demoLoadBtn) {
       demoLoadBtn.addEventListener("click", loadBuiltInSample);
     }
+
+    // Top-level 3-tab switcher (Duet / Practice / Tracker) + shared app bridge
+    var appTabsEl = document.getElementById("app-tabs");
+    var tabPanels = {
+      duet: document.getElementById("tab-duet"),
+      practice: document.getElementById("tab-practice"),
+      tracker: document.getElementById("tab-tracker")
+    };
+
+    function setActiveTab(name) {
+      var target = tabPanels[name] ? name : "duet";
+      Object.keys(tabPanels).forEach(function(k) {
+        tabPanels[k].classList.toggle("hidden", k !== target);
+      });
+      Array.prototype.forEach.call(appTabsEl.querySelectorAll("[data-app-tab]"), function(btn) {
+        btn.classList.toggle("active", btn.getAttribute("data-app-tab") === target);
+      });
+    }
+    if (appTabsEl) {
+      appTabsEl.addEventListener("click", function(ev) {
+        var btn = ev.target.closest("[data-app-tab]");
+        if (!btn) return;
+        setActiveTab(btn.getAttribute("data-app-tab"));
+      });
+    }
+
+    window.TutorApp = {
+      getLang: function() { return currentLang; },
+      isConnected: function() { return !!(accessToken && Date.now() < tokenExpiryMs - 30000); },
+      driveFetch: driveFetch,
+      findFolder: findFolder,
+      createFolder: createFolder,
+      getLangFolderId: getLangFolderId,
+      setTab: setActiveTab,
+      onDriveReady: function(cb) {
+        driveReadyCallbacks.push(cb);
+        if (accessToken && Date.now() < tokenExpiryMs - 30000) {
+          try { cb(); } catch (_) {}
+        }
+      }
+    };
+
+    if (window.TutorPractice) window.TutorPractice.initPracticeUI(window.TutorApp);
+    if (window.TutorTracker) window.TutorTracker.initTrackerUI(window.TutorApp);
+
+    var initialTab = (new URLSearchParams(location.search).get("tab") || "").toLowerCase();
+    if (initialTab && tabPanels[initialTab]) setActiveTab(initialTab);
 
     // Auto-load sample when opened with ?demo=1, otherwise auto-resume valid Drive session
     if (new URLSearchParams(location.search).get("demo") === "1") {
