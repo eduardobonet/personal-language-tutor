@@ -475,6 +475,10 @@
     code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
     .duet-split { display: flex; flex-direction: column; gap: 14px; }
     .ws-list-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .ws-action-row { display: flex; flex-direction: column; gap: 8px; }
+    @media (min-width: 600px) {
+      .ws-action-row { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 10px; }
+    }
 
     /* Desktop-friendly responsive upgrades */
     @media (min-width: 860px) {
@@ -572,10 +576,14 @@
       <section id="practice-form-view" class="panel hidden">
         <div class="row between" style="margin-bottom: 10px;">
           <button id="practice-back-btn" class="btn btn-sm" type="button">&larr; Worksheets</button>
-          <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
+          <div class="row" style="gap: 6px;">
+            <button id="practice-save-top-btn" class="btn btn-sm" type="button">Save Progress</button>
+            <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
+          </div>
         </div>
         <strong id="practice-form-title" style="font-size: 18px; display:block;"></strong>
-        <div id="practice-form-progress" class="sub" style="margin-top: 4px; margin-bottom: 12px;"></div>
+        <div id="practice-form-progress" class="sub" style="margin-top: 4px;"></div>
+        <div id="practice-draft-status" class="sub" style="margin-top: 2px; margin-bottom: 12px;"></div>
 
         <div id="practice-form-body"></div>
 
@@ -583,7 +591,10 @@
         <div id="practice-submit-err" class="warn hidden" style="margin-top: 12px;"></div>
 
         <div style="display:flex; flex-direction:column; gap:10px; margin-top: 16px;">
-          <button id="practice-submit-btn" class="btn btn-primary" type="button">Submit Round 1 to Drive</button>
+          <div id="practice-action-row" class="ws-action-row">
+            <button id="practice-save-btn" class="btn" type="button">Save Progress</button>
+            <button id="practice-submit-btn" class="btn btn-primary" type="button">Submit Round 1 to Drive</button>
+          </div>
           <button id="practice-download-btn" class="btn btn-sm hidden" type="button" style="width:100%;">Download Submission (.md)</button>
         </div>
       </section>

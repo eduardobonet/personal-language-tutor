@@ -560,6 +560,27 @@ class TestDuetWebPWA(unittest.TestCase):
         if (!sub.includes("- [x] daarom") || !sub.includes("- [ ] omdat")) throw new Error("Bad checkbox state");
         if (!sub.includes("- (x) A) Sorry")) throw new Error("Bad radio state");
         if (!sub.includes("**Ronde 2 (q2):** Ik blijf thuis")) throw new Error("Missing Ronde 2 input answer");
+        // Test partial submission round-trip resume (answers + multi-line + unsure + unanswered skipped + ignores Ronde 1 callouts)
+        const partialSub = P.buildSubmissionMarkdown(
+          doc,
+          {{ q2: "", q3: ["daarom", "toch"], q4: "A) Sorry, ik ben te laat, omdat de trein vertraging had.", q5: "Regel 1\\nRegel 2" }},
+          {{ q5: true }},
+          "2026-12-13 17:58"
+        );
+        const restored = P.extractAnswersFromSubmissionMarkdown(partialSub, doc);
+        if (restored.answeredCount !== 3) throw new Error("Expected 3 restored answers, got " + restored.answeredCount);
+        if (restored.answers.q2 !== undefined) throw new Error("Empty q2 should remain unanswered (must ignore Ronde 1 history)");
+        if (JSON.stringify(restored.answers.q3) !== JSON.stringify(["daarom", "toch"])) throw new Error("Checkbox resume failed");
+        if (!restored.answers.q4 || !restored.answers.q4.startsWith("A) Sorry")) throw new Error("Radio resume failed: " + restored.answers.q4);
+        if (restored.answers.q5 !== "Regel 1\\nRegel 2") throw new Error("Multi-line textarea resume failed: " + restored.answers.q5);
+        if (!restored.unsure.q5) throw new Error("Unsure flag resume failed");
+        const merged = P.mergeDraftStates(
+          {{ ts: 100, answers: {{ q1: "old", q2: "local only" }}, unsure: {{ q2: true }} }},
+          {{ ts: 200, answers: {{ q1: "newer from drive" }}, unsure: {{ q1: true }}, source: "drive" }}
+        );
+        if (merged.answers.q1 !== "newer from drive" || merged.answers.q2 !== "local only" || merged.source !== "drive") {{
+          throw new Error("Draft merge failed: " + JSON.stringify(merged));
+        }}
         if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
         if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
         console.log("PRACTICE + TRACKER OK");
