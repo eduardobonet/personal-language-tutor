@@ -3,157 +3,222 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#ffffff" id="meta-theme-color" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <title>Language Duet — Personalized Language Tutor</title>
+  <title>Personalized Language Tutor</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
+      --bg: #ffffff;
+      --card: #ffffff;
+      --surface: #f8fafc;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --body: #334155;
+      --muted: #64748b;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --blue-border: #bfdbfe;
+      --blue-text: #1d4ed8;
+      --green: #16a34a;
+      --green-soft: #ecfdf5;
+      --green-border: #a7f3d0;
+      --green-text: #15803d;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --amber-text: #92400e;
+      --purple: #7c3aed;
+      --purple-soft: #f5f3ff;
+      --purple-text: #6d28d9;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --red-text: #b91c1c;
+      --primary-bg: #0f172a;
+      --primary-border: #0f172a;
+      --primary-text: #ffffff;
+    }
+    [data-theme="dark"] {
       --bg: #0b1120;
       --card: #151e31;
+      --surface: #0f172a;
+      --surface-alt: #1e293b;
       --border: #26344f;
+      --border-strong: #33476b;
       --text: #f1f5f9;
+      --body: #cbd5e1;
       --muted: #94a3b8;
       --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.16);
+      --blue-border: rgba(96, 165, 250, 0.45);
+      --blue-text: #93c5fd;
       --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --green-border: rgba(74, 222, 128, 0.35);
+      --green-text: #86efac;
       --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(251, 191, 36, 0.38);
+      --amber-text: #fde68a;
       --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.2);
+      --purple-text: #d8b4fe;
       --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.2);
+      --red-text: #fca5a5;
+      --primary-bg: #3b82f6;
+      --primary-border: #60a5fa;
+      --primary-text: #ffffff;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100dvh;
       display: flex;
       justify-content: center;
-      padding: 16px 14px 28px;
+      padding: 16px 14px 36px;
+      -webkit-font-smoothing: antialiased;
     }
-    main { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 14px; }
-    h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
-    .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    main { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+    h1 { font-size: 19px; margin: 0; letter-spacing: -0.025em; font-weight: 750; }
+    .sub { font-size: 13px; color: var(--muted); }
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 16px;
     }
-    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .between { justify-content: space-between; }
     .btn {
       appearance: none;
       border: 1px solid var(--border);
-      background: #1e293b;
+      background: var(--surface);
       color: var(--text);
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 600;
-      border-radius: 14px;
-      padding: 13px 16px;
+      border-radius: 10px;
+      padding: 12px 15px;
       cursor: pointer;
       width: 100%;
       text-align: center;
-      transition: transform 0.06s ease, opacity 0.15s ease;
+      transition: transform 0.06s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.15s ease;
     }
+    .btn:hover { background: var(--surface-alt); border-color: var(--border-strong); }
     .btn:active { transform: scale(0.985); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: var(--blue); border-color: #60a5fa; color: #fff; font-size: 18px; padding: 17px; }
-    .btn-green { background: #16a34a; border-color: #4ade80; color: #fff; }
-    .btn-amber { background: #b45309; border-color: #fbbf24; color: #fff; }
-    .btn-red { background: #b91c1c; border-color: #f87171; color: #fff; }
-    .btn-sm { padding: 9px 12px; font-size: 13px; width: auto; border-radius: 10px; }
+    .btn-primary { background: var(--primary-bg); border-color: var(--primary-border); color: var(--primary-text); font-size: 16px; padding: 14px 18px; }
+    .btn-primary:hover { opacity: 0.92; background: var(--primary-bg); border-color: var(--primary-border); }
+    .btn-green { background: #16a34a; border-color: #15803d; color: #fff; }
+    .btn-green:hover { background: #15803d; border-color: #166534; }
+    .btn-amber { background: #d97706; border-color: #b45309; color: #fff; }
+    .btn-amber:hover { background: #b45309; border-color: #92400e; }
+    .btn-red { background: #dc2626; border-color: #b91c1c; color: #fff; }
+    .btn-red:hover { background: #b91c1c; border-color: #991b1b; }
+    .btn-sm { padding: 7px 12px; font-size: 12.5px; width: auto; border-radius: 8px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .input {
       width: 100%;
-      padding: 11px 12px;
-      border-radius: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--surface);
       color: var(--text);
       font-size: 14px;
     }
+    .input:focus { outline: 2px solid var(--blue); outline-offset: -1px; background: var(--card); }
     .file-label {
       display: block;
-      border: 1.5px dashed #3b82f6;
-      border-radius: 12px;
-      padding: 13px 14px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 14px;
       text-align: center;
-      background: rgba(59, 130, 246, 0.06);
+      background: var(--surface);
+      color: var(--body);
       cursor: pointer;
       font-weight: 600;
-      font-size: 14px;
+      font-size: 13.5px;
     }
+    .file-label:hover { border-color: var(--blue); background: var(--blue-soft); }
     input[type="file"] { display: none; }
     .pill {
-      display: inline-block;
-      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      font-size: 11.5px;
       font-weight: 700;
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 999px;
-      background: #1e293b;
+      background: var(--surface-alt);
       color: var(--muted);
+      border: 1px solid var(--border);
       letter-spacing: 0.03em;
       text-transform: uppercase;
     }
-    .pill-en { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
-    .pill-try { background: rgba(34, 197, 94, 0.2); color: #86efac; }
-    .pill-nl { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
-    .pill-shadow { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
-    .pill-rec { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .pill-en { background: var(--blue-soft); color: var(--blue-text); border-color: var(--blue-border); }
+    .pill-try { background: var(--green-soft); color: var(--green-text); border-color: var(--green-border); }
+    .pill-nl { background: var(--purple-soft); color: var(--purple-text); border-color: transparent; }
+    .pill-shadow { background: var(--amber-soft); color: var(--amber-text); border-color: var(--amber-border); }
+    .pill-rec { background: var(--red-soft); color: var(--red-text); border-color: transparent; }
     .drill-list {
       display: flex;
       flex-direction: column;
       gap: 7px;
       margin-top: 8px;
-      max-height: 270px;
+      max-height: 290px;
       overflow-y: auto;
       padding-right: 2px;
     }
     .drill-item {
       text-align: left;
       padding: 10px 12px;
-      border-radius: 11px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--surface);
       color: var(--text);
       cursor: pointer;
       width: 100%;
+      transition: border-color 0.12s ease, background 0.12s ease;
     }
-    .drill-item.selected { border-color: #60a5fa; background: rgba(59, 130, 246, 0.14); }
+    .drill-item:hover { border-color: var(--border-strong); background: var(--surface-alt); }
+    .drill-item.selected { border-color: var(--blue); background: var(--blue-soft); }
     .drill-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .drill-item-name { font-size: 14px; font-weight: 600; word-break: break-word; }
     .drill-item-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
     .badge-sm {
       font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 999px;
       text-transform: uppercase;
       letter-spacing: 0.03em;
       white-space: nowrap;
     }
-    .badge-new { background: rgba(34, 197, 94, 0.2); color: #86efac; }
-    .badge-due { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
-    .badge-done { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .badge-new { background: var(--green-soft); color: var(--green-text); }
+    .badge-due { background: var(--amber-soft); color: var(--amber-text); }
+    .badge-done { background: var(--surface-alt); color: var(--muted); }
     .rec-card {
       margin-top: 10px;
       padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(96, 165, 250, 0.45);
-      background: rgba(59, 130, 246, 0.1);
+      border-radius: 10px;
+      border: 1px solid var(--blue-border);
+      background: var(--blue-soft);
     }
-    .rec-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #93c5fd; }
+    .rec-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--blue-text); }
     .filter-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
     .filter-chip {
       appearance: none;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--surface);
       color: var(--muted);
       font-size: 12px;
       font-weight: 600;
@@ -161,7 +226,8 @@
       border-radius: 999px;
       cursor: pointer;
     }
-    .filter-chip.active { background: var(--blue); border-color: #60a5fa; color: #fff; }
+    .filter-chip:hover { color: var(--text); border-color: var(--border-strong); }
+    .filter-chip.active { background: var(--primary-bg); border-color: var(--primary-border); color: var(--primary-text); }
     .search-row { display: flex; gap: 8px; margin-top: 8px; }
     .prompt-box {
       min-height: 112px;
@@ -171,15 +237,15 @@
       gap: 10px;
       margin: 12px 0;
     }
-    .en-text { font-size: 20px; line-height: 1.4; font-weight: 600; color: #e2e8f0; }
+    .en-text { font-size: 20px; line-height: 1.4; font-weight: 600; color: var(--text); }
     .cue-pill {
       display: inline-block;
       align-self: flex-start;
       font-size: 13px;
       font-weight: 700;
-      color: #c7d2fe;
-      background: rgba(99, 102, 241, 0.22);
-      border: 1px solid rgba(129, 140, 248, 0.45);
+      color: var(--blue-text);
+      background: var(--blue-soft);
+      border: 1px solid var(--blue-border);
       border-radius: 999px;
       padding: 4px 12px;
       letter-spacing: 0.01em;
@@ -187,18 +253,18 @@
     .tip-box {
       font-size: 13.5px;
       line-height: 1.45;
-      color: #fde68a;
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(251, 191, 36, 0.38);
+      color: var(--amber-text);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
       border-radius: 10px;
       padding: 9px 12px;
     }
-    .nl-text { font-size: 20px; line-height: 1.4; font-weight: 700; color: #93c5fd; }
+    .nl-text { font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--blue-text); }
     .note-text { font-size: 13px; color: var(--muted); }
     .bar-wrap {
       width: 100%;
-      height: 10px;
-      background: #0f172a;
+      height: 8px;
+      background: var(--surface-alt);
       border-radius: 999px;
       overflow: hidden;
       margin: 8px 0 4px;
@@ -207,7 +273,7 @@
     .meter-wrap {
       width: 100%;
       height: 8px;
-      background: #0f172a;
+      background: var(--surface-alt);
       border-radius: 999px;
       overflow: hidden;
       margin-top: 8px;
@@ -223,25 +289,25 @@
       justify-content: space-between;
       align-items: center;
       padding: 8px 0;
-      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      border-top: 1px solid var(--border);
       font-size: 14px;
     }
     .toggle-row:first-of-type { border-top: none; }
     .hidden { display: none !important; }
     .warn {
       font-size: 13px;
-      color: #fde68a;
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--amber-text);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
       border-radius: 10px;
       padding: 10px 12px;
       line-height: 1.45;
     }
     .ok-box {
       font-size: 13px;
-      color: #bbf7d0;
-      background: rgba(34, 197, 94, 0.12);
-      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: var(--green-text);
+      background: var(--green-soft);
+      border: 1px solid var(--green-border);
       border-radius: 10px;
       padding: 10px 12px;
       line-height: 1.45;
@@ -249,25 +315,34 @@
     audio { width: 100%; margin-top: 8px; }
     .flag-list { font-size: 13px; color: var(--muted); padding-left: 18px; margin: 6px 0 0; }
     details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-    /* 3-tab App Navigation */
-    .app-tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      background: var(--card);
+    /* Top Tab Strip with Drive Login Button */
+    .tab-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 5px;
+      flex-wrap: wrap;
+    }
+    .app-tabs {
+      display: flex;
+      flex: 1;
+      gap: 4px;
+      min-width: 210px;
     }
     .app-tab {
       appearance: none;
+      flex: 1;
       border: 1px solid transparent;
       background: transparent;
       color: var(--muted);
       font-size: 13.5px;
-      font-weight: 700;
-      padding: 9px 6px;
-      border-radius: 10px;
+      font-weight: 650;
+      padding: 8px 10px;
+      border-radius: 8px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -275,10 +350,34 @@
       gap: 6px;
       transition: background 0.14s ease, color 0.14s ease;
     }
+    .app-tab:hover { color: var(--text); }
     .app-tab.active {
-      background: var(--blue);
-      color: #ffffff;
-      border-color: #60a5fa;
+      background: var(--primary-bg);
+      color: var(--primary-text);
+      border-color: var(--primary-border);
+    }
+    .tab-drive-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn-drive-ok {
+      background: var(--green-soft);
+      border-color: var(--green-border);
+      color: var(--green-text);
+    }
+    .btn-drive-ok:hover {
+      background: var(--green-soft);
+      border-color: var(--green);
+    }
+    @media (max-width: 520px) {
+      body { padding: 12px 10px 32px; }
+      h1 { font-size: 17px; }
+      .tab-strip { gap: 4px; padding: 4px; flex-wrap: nowrap; }
+      .app-tabs { min-width: 0; gap: 2px; }
+      .app-tab { padding: 7px 6px; font-size: 12.5px; }
+      .tab-drive-actions .btn-sm { padding: 7px 9px; font-size: 12px; white-space: nowrap; }
     }
     .nav-dot {
       display: inline-block;
@@ -290,208 +389,296 @@
       font-size: 11px;
       font-weight: 800;
     }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+      display: inline-block;
+    }
     /* Interactive Markdown Practice */
     .ws-h1 { font-size: 19px; margin: 12px 0 6px; }
-    .ws-h2 { font-size: 16px; margin: 16px 0 6px; color: #93c5fd; }
+    .ws-h2 { font-size: 16px; margin: 18px 0 6px; color: var(--blue-text); }
     .ws-h3 { font-size: 14.5px; margin: 14px 0 6px; line-height: 1.4; }
-    .ws-p { font-size: 13.5px; color: var(--muted); margin: 4px 0 10px; line-height: 1.5; }
+    .ws-p { font-size: 13.5px; color: var(--body); margin: 4px 0 10px; line-height: 1.5; }
     .ws-hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
     .ws-field { margin: 6px 0 14px; }
     .ws-field-top { display: flex; gap: 8px; align-items: center; }
-    .ws-input { flex: 1; font-size: 15px; padding: 11px 12px; }
-    .ws-textarea { width: 100%; font-size: 14.5px; padding: 11px 12px; resize: vertical; font-family: inherit; }
+    .ws-input { flex: 1; font-size: 15px; padding: 10px 12px; }
+    .ws-textarea { width: 100%; font-size: 14.5px; padding: 10px 12px; resize: vertical; font-family: inherit; }
     .ws-options { display: flex; flex-direction: column; gap: 7px; }
     .ws-opt {
       display: flex;
       align-items: flex-start;
       gap: 10px;
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: 9px;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--surface);
       font-size: 14px;
       line-height: 1.4;
       cursor: pointer;
     }
-    .ws-opt input { margin-top: 2px; width: 18px; height: 18px; flex: 0 0 auto; }
-    .ws-opt.chosen { border-color: #60a5fa; background: rgba(59, 130, 246, 0.16); }
+    .ws-opt:hover { border-color: var(--border-strong); }
+    .ws-opt input { margin-top: 2px; width: 17px; height: 17px; flex: 0 0 auto; accent-color: var(--blue); }
+    .ws-opt.chosen { border-color: var(--blue); background: var(--blue-soft); }
     .ws-qflag {
       appearance: none;
       border: 1px solid var(--border);
-      background: #1e293b;
+      background: var(--surface);
       color: var(--muted);
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 650;
       padding: 8px 10px;
-      border-radius: 9px;
+      border-radius: 8px;
       cursor: pointer;
       white-space: nowrap;
     }
-    .ws-qflag.active { background: rgba(245, 158, 11, 0.24); border-color: #fbbf24; color: #fde68a; }
+    .ws-qflag.active { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber-text); }
     .ws-callout {
       font-size: 13px;
       line-height: 1.45;
       padding: 9px 12px;
-      border-radius: 10px;
+      border-radius: 9px;
       margin: 6px 0;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--surface);
     }
-    .ws-callout-attempt { color: #cbd5e1; border-left: 3px solid #64748b; }
-    .ws-callout-feedback { color: #fde68a; background: rgba(245, 158, 11, 0.12); border-color: rgba(251, 191, 36, 0.4); border-left: 3px solid #f59e0b; }
-    .ws-callout-status { color: #bbf7d0; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); }
+    .ws-callout-attempt { color: var(--body); border-left: 3px solid var(--muted); }
+    .ws-callout-feedback { color: var(--amber-text); background: var(--amber-soft); border-color: var(--amber-border); border-left: 3px solid var(--amber); }
+    .ws-callout-status { color: var(--green-text); background: var(--green-soft); border-color: var(--green-border); }
     /* Tracker (Q-Matrix) */
     .tk-kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
-    .tk-kpi { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+    .tk-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
     .tk-kpi-val { font-size: 22px; font-weight: 800; line-height: 1.1; }
     .tk-kpi-lbl { font-size: 12px; font-weight: 700; margin-top: 3px; }
     .tk-kpi-sub { font-size: 11px; color: var(--muted); }
-    .tk-card { background: #0f172a; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
-    .tk-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; color: #93c5fd; }
+    .tk-cards-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .tk-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .tk-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; color: var(--blue-text); }
     .tk-name { font-size: 13.5px; font-weight: 600; margin-top: 4px; }
     .tk-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
     .tk-bar-row { display: grid; grid-template-columns: 52px 1fr 86px; gap: 8px; align-items: center; font-size: 11.5px; }
     .tk-bar-lbl { color: var(--muted); }
-    .tk-track { height: 7px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .tk-track { height: 7px; background: var(--surface-alt); border-radius: 999px; overflow: hidden; }
     .tk-fill { height: 100%; border-radius: 999px; }
-    .tk-bar-val { text-align: right; font-variant-numeric: tabular-nums; color: #e2e8f0; }
+    .tk-bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--body); }
     .tk-meta { font-size: 11.5px; color: var(--muted); margin-top: 7px; }
-    .pct-good { color: #4ade80; }
-    .tk-fill.pct-good { background: #22c55e; }
-    .pct-mid { color: #fbbf24; }
-    .tk-fill.pct-mid { background: #f59e0b; }
-    .pct-low { color: #f87171; }
-    .tk-fill.pct-low { background: #ef4444; }
+    .pct-good { color: var(--green-text); }
+    .tk-fill.pct-good { background: var(--green); }
+    .pct-mid { color: var(--amber-text); }
+    .tk-fill.pct-mid { background: var(--amber); }
+    .pct-low { color: var(--red-text); }
+    .tk-fill.pct-low { background: var(--red); }
     .pct-none { color: var(--muted); }
-    .tk-fill.pct-none { background: #475569; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: rgba(148, 163, 184, 0.16); padding: 1px 5px; border-radius: 4px; }
+    .tk-fill.pct-none { background: var(--border-strong); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+    .duet-split { display: flex; flex-direction: column; gap: 14px; }
+    .ws-list-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+
+    /* Desktop-friendly responsive upgrades */
+    @media (min-width: 860px) {
+      body { padding: 24px 28px 48px; }
+      main { max-width: 1020px; gap: 16px; }
+      .panel { padding: 20px 22px; }
+      .duet-split {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 20px;
+        align-items: start;
+      }
+      .duet-right-col {
+        border-left: 1px solid var(--border);
+        padding-left: 20px;
+      }
+      .drill-list { max-height: 410px; }
+      #play-panel, #done-panel { max-width: 680px; width: 100%; margin: 0 auto; }
+      #practice-form-view { max-width: 840px; width: 100%; margin: 0 auto; }
+      .ws-list-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .ws-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .tk-kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+      .tk-cards-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    }
   </style>
 </head>
 <body>
   <main>
     <header class="row between">
-      <div>
+      <div class="row" style="gap: 8px;">
+        <span class="brand-dot"></span>
         <h1>Language Tutor</h1>
-        <div id="header-sub" class="sub">EN prompt &rarr; your NL try &rarr; native NL &rarr; shadow</div>
+        <span id="lang-pill" class="pill pill-en">NL</span>
       </div>
       <div class="row" style="gap: 6px;">
-        <button id="install-btn" class="btn btn-sm btn-primary hidden" type="button" style="padding: 6px 11px; font-size: 12px;">Install App</button>
-        <span id="lang-pill" class="pill pill-en">NL</span>
-        <span id="drive-pill" class="pill">Drive: Off</span>
+        <button id="install-btn" class="btn btn-sm btn-primary hidden" type="button">Install App</button>
+        <button id="theme-btn" class="btn btn-sm" type="button" title="Switch light/dark theme">Dark</button>
+        <button id="drive-config-btn" class="btn btn-sm" type="button" title="Google Drive OAuth Client ID setup">Setup ID</button>
       </div>
     </header>
 
-    <nav class="app-tabs" id="app-tabs" aria-label="App sections">
-      <button type="button" class="app-tab active" data-app-tab="duet">Duet</button>
-      <button type="button" class="app-tab" data-app-tab="practice">Practice <span id="practice-nav-badge" class="nav-dot hidden"></span></button>
-      <button type="button" class="app-tab" data-app-tab="tracker">Tracker</button>
-    </nav>
+    <div class="tab-strip">
+      <nav class="app-tabs" id="app-tabs" aria-label="App sections">
+        <button type="button" class="app-tab active" data-app-tab="practice">Practice <span id="practice-nav-badge" class="nav-dot hidden"></span></button>
+        <button type="button" class="app-tab" data-app-tab="duet">Duet</button>
+        <button type="button" class="app-tab" data-app-tab="tracker">Tracker</button>
+      </nav>
+      <div class="tab-drive-actions">
+        <button id="drive-connect-btn" class="btn btn-sm btn-green" type="button">Sign in to Drive</button>
+        <button id="drive-refresh-btn" class="btn btn-sm btn-drive-ok hidden" type="button" title="Connected to Google Drive (click to refresh)">Drive &#10003;</button>
+        <span id="drive-pill" class="pill hidden">Drive: Off</span>
+      </div>
+    </div>
+
+    <!-- Collapsible Drive Client ID setup drawer (shared across all tabs) -->
+    <div id="drive-config-box" class="panel hidden" style="padding: 14px 16px;">
+      <div class="sub" style="margin-bottom: 6px;">
+        Paste your Google Cloud OAuth Web Client ID (stored only in this browser's localStorage):
+      </div>
+      <div class="row">
+        <input id="client-id-input" class="input" style="flex:1; min-width: 220px;" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
+        <button id="save-client-id-btn" class="btn btn-sm btn-green" type="button">Save &amp; Connect</button>
+        <button id="clear-client-id-btn" class="btn btn-sm" type="button">Clear</button>
+      </div>
+    </div>
 
     <div id="https-warn" class="warn hidden">
       Microphone recording &amp; Google Drive sign-in require <strong>HTTPS</strong> or <strong>localhost</strong>.
     </div>
 
-    <!-- TAB 1: DUET -->
-    <div id="tab-duet" style="display:flex; flex-direction:column; gap:14px;">
+    <!-- TAB 1: INTERACTIVE MARKDOWN PRACTICE (DEFAULT) -->
+    <div id="tab-practice" style="display:flex; flex-direction:column; gap:14px;">
+      <section id="practice-list-view" class="panel">
+        <div class="row between">
+          <strong style="font-size: 15px;">Practice Worksheets</strong>
+          <button id="practice-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="practice-status" class="sub" style="margin-top: 6px;">
+          Click 'Sign in to Drive' above to load worksheets, or try the built-in sample below.
+        </div>
+        <div id="practice-list" class="ws-list-grid"></div>
+
+        <details style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;">
+          <summary>Try sample or open local Markdown worksheet</summary>
+          <div style="margin-top: 10px; display:flex; flex-direction:column; gap:10px;">
+            <button id="practice-sample-btn" class="btn btn-sm" type="button" style="width:100%;">Try Built-In Sample Worksheet (Demo)</button>
+            <label class="file-label" for="practice-file-input">
+              <span>Pick a local .md worksheet</span>
+              <input id="practice-file-input" type="file" accept=".md,.txt,text/markdown,text/plain" />
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section id="practice-form-view" class="panel hidden">
+        <div class="row between" style="margin-bottom: 10px;">
+          <button id="practice-back-btn" class="btn btn-sm" type="button">&larr; Worksheets</button>
+          <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
+        </div>
+        <strong id="practice-form-title" style="font-size: 18px; display:block;"></strong>
+        <div id="practice-form-progress" class="sub" style="margin-top: 4px; margin-bottom: 12px;"></div>
+
+        <div id="practice-form-body"></div>
+
+        <div id="practice-submit-ok" class="ok-box hidden" style="margin-top: 12px;"></div>
+        <div id="practice-submit-err" class="warn hidden" style="margin-top: 12px;"></div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top: 16px;">
+          <button id="practice-submit-btn" class="btn btn-primary" type="button">Submit Round 1 to Drive</button>
+          <button id="practice-download-btn" class="btn btn-sm hidden" type="button" style="width:100%;">Download Submission (.md)</button>
+        </div>
+      </section>
+    </div><!-- /tab-practice -->
+
+    <!-- TAB 2: SPOKEN DUET -->
+    <div id="tab-duet" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
 
     <!-- Setup Panel -->
     <section id="setup-panel" class="panel">
-      <!-- Google Drive Direct Sync -->
-      <div id="drive-section">
-        <div class="row between">
-          <strong id="drive-heading" style="font-size: 15px;">Google Drive (road_to_B1/nl/audio/)</strong>
-          <button id="drive-config-btn" class="btn btn-sm">Setup Client ID</button>
-        </div>
-
-        <div id="drive-config-box" class="hidden" style="margin-top: 10px;">
-          <div class="sub" style="margin-bottom: 6px;">
-            Paste your Google Cloud OAuth Web Client ID (stored only in this browser's localStorage):
-          </div>
-          <input id="client-id-input" class="input" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
-          <div class="row" style="margin-top: 8px;">
-            <button id="save-client-id-btn" class="btn btn-sm btn-green">Save &amp; Connect</button>
-            <button id="clear-client-id-btn" class="btn btn-sm">Clear</button>
-          </div>
-        </div>
-
-        <div class="row" style="margin-top: 10px;">
-          <button id="drive-connect-btn" class="btn btn-green">Sign in to Google Drive</button>
-          <button id="drive-refresh-btn" class="btn btn-sm hidden">Refresh Drills</button>
-        </div>
-        <div id="drive-status" class="sub" style="margin-top: 6px;"></div>
-
-        <!-- Recommended Next Drill -->
-        <div id="rec-card" class="rec-card hidden">
+      <div class="duet-split">
+        <div id="drive-section">
           <div class="row between">
-            <span id="rec-reason" class="rec-label">Recommended Next</span>
-            <span id="rec-badge" class="badge-sm badge-new">NEW</span>
+            <strong id="drive-heading" style="font-size: 15px;">Spoken Duet Drills</strong>
           </div>
-          <div id="rec-title" style="font-size: 15px; font-weight: 700; margin-top: 4px;"></div>
-          <div id="rec-meta" class="sub" style="margin-top: 2px;"></div>
+          <div id="drive-status" class="sub" style="margin-top: 6px;"></div>
+
+          <!-- Recommended Next Drill -->
+          <div id="rec-card" class="rec-card hidden">
+            <div class="row between">
+              <span id="rec-reason" class="rec-label">Recommended Next</span>
+              <span id="rec-badge" class="badge-sm badge-new">NEW</span>
+            </div>
+            <div id="rec-title" style="font-size: 15px; font-weight: 700; margin-top: 4px;"></div>
+            <div id="rec-meta" class="sub" style="margin-top: 2px;"></div>
+          </div>
+
+          <!-- Scalable 50+ Drill Browser Controls -->
+          <div id="drill-browser" class="hidden">
+            <div class="filter-bar" id="filter-bar">
+              <button type="button" class="filter-chip active" data-filter="all">All</button>
+              <button type="button" class="filter-chip" data-filter="new">New</button>
+              <button type="button" class="filter-chip" data-filter="due">Due</button>
+              <button type="button" class="filter-chip" data-filter="done">Done</button>
+              <button type="button" class="filter-chip" id="random-drill-btn" style="margin-left:auto;">&#127922; Random</button>
+            </div>
+            <div class="search-row">
+              <input id="drill-search" class="input" placeholder="Filter by number, topic, or cue (e.g. bijzin, omdat)..." style="padding: 8px 10px; font-size: 13px;" />
+            </div>
+            <div id="drive-drills" class="drill-list"></div>
+          </div>
+
+          <details style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;">
+            <summary>Try 3-item sample or load local .duet.json</summary>
+            <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+              <button id="demo-load-btn" class="btn btn-sm" type="button" style="width: 100%;">Load 3-Item Dutch Sample Drill (No Drive Needed)</button>
+              <label class="file-label" for="file-input">
+                <span id="file-label-text">Pick a local .duet.json file</span>
+                <input id="file-input" type="file" accept=".json,application/json" />
+              </label>
+            </div>
+          </details>
         </div>
 
-        <!-- Scalable 50+ Drill Browser Controls -->
-        <div id="drill-browser" class="hidden">
-          <div class="filter-bar" id="filter-bar">
-            <button type="button" class="filter-chip active" data-filter="all">All</button>
-            <button type="button" class="filter-chip" data-filter="new">New</button>
-            <button type="button" class="filter-chip" data-filter="due">Due</button>
-            <button type="button" class="filter-chip" data-filter="done">Done</button>
-            <button type="button" class="filter-chip" id="random-drill-btn" style="margin-left:auto;">&#127922; Random</button>
+        <div class="duet-right-col">
+          <div id="drill-empty-hint" class="sub" style="padding: 12px 0;">
+            Select a drill (or load the 3-item sample) to configure pace and start your hands-free session.
           </div>
-          <div class="search-row">
-            <input id="drill-search" class="input" placeholder="Filter by number, topic, or cue (e.g. bijzin, omdat)..." style="padding: 8px 10px; font-size: 13px;" />
-          </div>
-          <div id="drive-drills" class="drill-list"></div>
-        </div>
-      </div>
+          <div id="drill-info" class="hidden">
+            <div class="row between">
+              <strong id="drill-title" style="font-size: 15px;"></strong>
+              <span id="drill-count" class="pill pill-en"></span>
+            </div>
+            <div id="drill-kcs" class="sub" style="margin-top: 6px;"></div>
 
-      <details style="margin-top: 14px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 12px;">
-        <summary>Or try the 3-item sample / load a local .duet.json file</summary>
-        <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
-          <button id="demo-load-btn" class="btn btn-sm" type="button" style="width: 100%;">Load 3-Item Dutch Sample Drill (No Drive Needed)</button>
-          <label class="file-label" for="file-input">
-            <span id="file-label-text">Tap to pick a .duet.json file</span>
-            <input id="file-input" type="file" accept=".json,application/json" />
-          </label>
-        </div>
-      </details>
+            <div style="margin-top: 12px;">
+              <div class="toggle-row">
+                <label for="rec-toggle">Record mixed Duet audio (.webm)</label>
+                <input id="rec-toggle" type="checkbox" checked style="width:18px;height:18px;" />
+              </div>
+              <div class="toggle-row">
+                <label for="autoupload-toggle">Auto-upload to Drive (audio/inbox/)</label>
+                <input id="autoupload-toggle" type="checkbox" checked style="width:18px;height:18px;" />
+              </div>
+              <div class="toggle-row">
+                <label for="eyesfree-toggle">Eyes-free (hide target until reveal)</label>
+                <input id="eyesfree-toggle" type="checkbox" checked style="width:18px;height:18px;" />
+              </div>
+              <div class="toggle-row">
+                <label for="pace-range">Pause pace: <strong id="pace-label">1.0&times;</strong></label>
+                <input id="pace-range" type="range" min="0.8" max="2.5" step="0.1" value="1.0" style="width:140px;" />
+              </div>
+              <div class="toggle-row">
+                <label for="manual-toggle">Self-paced (wait for Next / tap)</label>
+                <input id="manual-toggle" type="checkbox" style="width:18px;height:18px;" />
+              </div>
+            </div>
+            <div class="sub" style="margin-top: 8px; line-height: 1.4;">
+              Earbuds / Lock-screen: <strong>Play/Pause</strong> pauses &middot; <strong>Next</strong> advances beat &middot; <strong>Prev</strong> repeats
+            </div>
 
-      <div id="drill-info" class="hidden" style="margin-top: 14px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 14px;">
-        <div class="row between">
-          <strong id="drill-title"></strong>
-          <span id="drill-count" class="pill pill-en"></span>
-        </div>
-        <div id="drill-kcs" class="sub" style="margin-top: 6px;"></div>
-
-        <div style="margin-top: 12px;">
-          <div class="toggle-row">
-            <label for="rec-toggle">Record mixed Duet audio (.webm)</label>
-            <input id="rec-toggle" type="checkbox" checked style="width:20px;height:20px;" />
+            <div style="margin-top: 14px;">
+              <button id="start-btn" class="btn btn-primary">Start Recorded Duet</button>
+            </div>
           </div>
-          <div class="toggle-row">
-            <label for="autoupload-toggle">Auto-upload to Drive (audio/inbox/)</label>
-            <input id="autoupload-toggle" type="checkbox" checked style="width:20px;height:20px;" />
-          </div>
-          <div class="toggle-row">
-            <label for="eyesfree-toggle">Eyes-free (hide target until reveal)</label>
-            <input id="eyesfree-toggle" type="checkbox" checked style="width:20px;height:20px;" />
-          </div>
-          <div class="toggle-row">
-            <label for="pace-range">Pause pace: <strong id="pace-label">1.0&times;</strong></label>
-            <input id="pace-range" type="range" min="0.8" max="2.5" step="0.1" value="1.0" style="width:140px;" />
-          </div>
-          <div class="toggle-row">
-            <label for="manual-toggle">Self-paced (wait for Next / tap)</label>
-            <input id="manual-toggle" type="checkbox" style="width:20px;height:20px;" />
-          </div>
-        </div>
-        <div class="sub" style="margin-top: 8px; line-height: 1.4;">
-          Earbuds / Lock-screen controls: <strong>Play/Pause</strong> = pause timer &middot; <strong>Next</strong> = advance beat &middot; <strong>Prev</strong> = repeat / go back
-        </div>
-
-        <div style="margin-top: 14px;">
-          <button id="start-btn" class="btn btn-primary">Start Recorded Duet</button>
         </div>
       </div>
     </section>
@@ -567,50 +754,6 @@
     </section>
     </div><!-- /tab-duet -->
 
-    <!-- TAB 2: INTERACTIVE MARKDOWN PRACTICE -->
-    <div id="tab-practice" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
-      <section id="practice-list-view" class="panel">
-        <div class="row between">
-          <strong style="font-size: 15px;">Practice Worksheets (.md)</strong>
-          <button id="practice-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
-        </div>
-        <div id="practice-status" class="sub" style="margin-top: 6px;">
-          Sign in to Google Drive (on the Duet tab) to load worksheets, or try the built-in sample below.
-        </div>
-        <div id="practice-list" class="drill-list" style="margin-top: 10px;"></div>
-
-        <details style="margin-top: 14px; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 12px;" open>
-          <summary>Sample &amp; local Markdown worksheet</summary>
-          <div style="margin-top: 10px; display:flex; flex-direction:column; gap:10px;">
-            <button id="practice-sample-btn" class="btn btn-sm" type="button" style="width:100%;">Try Built-In Sample Worksheet (Demo)</button>
-            <label class="file-label" for="practice-file-input">
-              <span>Tap to open a local .md worksheet</span>
-              <input id="practice-file-input" type="file" accept=".md,.txt,text/markdown,text/plain" />
-            </label>
-          </div>
-        </details>
-      </section>
-
-      <section id="practice-form-view" class="panel hidden">
-        <div class="row between" style="margin-bottom: 10px;">
-          <button id="practice-back-btn" class="btn btn-sm" type="button">&larr; Worksheets</button>
-          <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
-        </div>
-        <strong id="practice-form-title" style="font-size: 17px; display:block;"></strong>
-        <div id="practice-form-progress" class="sub" style="margin-top: 4px; margin-bottom: 12px;"></div>
-
-        <div id="practice-form-body"></div>
-
-        <div id="practice-submit-ok" class="ok-box hidden" style="margin-top: 12px;"></div>
-        <div id="practice-submit-err" class="warn hidden" style="margin-top: 12px;"></div>
-
-        <div style="display:flex; flex-direction:column; gap:10px; margin-top: 16px;">
-          <button id="practice-submit-btn" class="btn btn-primary" type="button">Submit Round 1 to Drive</button>
-          <button id="practice-download-btn" class="btn btn-sm hidden" type="button" style="width:100%;">Download Submission (.md)</button>
-        </div>
-      </section>
-    </div><!-- /tab-practice -->
-
     <!-- TAB 3: LEARNABLE TOPIC TRACKER (Q-MATRIX) -->
     <div id="tab-tracker" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
       <section class="panel">
@@ -619,7 +762,7 @@
           <button id="tracker-refresh-btn" class="btn btn-sm" type="button">Refresh</button>
         </div>
         <div id="tracker-status" class="sub" style="margin-top: 6px;">
-          Sign in to Google Drive (on the Duet tab) to view your live topic tracker.
+          Click 'Sign in to Drive' above to view your live topic tracker.
         </div>
 
         <div id="tracker-summary" class="tk-kpi-grid hidden"></div>
@@ -720,11 +863,30 @@
       document.getElementById("https-warn").classList.remove("hidden");
     }
 
+    // Theme switcher (defaults to clean minimalist light theme)
+    var THEME_KEY = "plt_theme";
+    var themeBtn = document.getElementById("theme-btn");
+    var metaTheme = document.getElementById("meta-theme-color");
+    function applyTheme(mode) {
+      var isDark = mode === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+      if (themeBtn) themeBtn.textContent = isDark ? "Light" : "Dark";
+      if (metaTheme) metaTheme.setAttribute("content", isDark ? "#0b1120" : "#ffffff");
+      try { localStorage.setItem(THEME_KEY, isDark ? "dark" : "light"); } catch (_) {}
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || "light");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", function() {
+        var cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyTheme(cur === "dark" ? "light" : "dark");
+      });
+    }
+
     // DOM refs
-    var headerSub = document.getElementById("header-sub");
     var langPill = document.getElementById("lang-pill");
     var driveHeading = document.getElementById("drive-heading");
     var drivePill = document.getElementById("drive-pill");
+    var drillEmptyHint = document.getElementById("drill-empty-hint");
     var driveConfigBtn = document.getElementById("drive-config-btn");
     var driveConfigBox = document.getElementById("drive-config-box");
     var clientIdInput = document.getElementById("client-id-input");
@@ -851,7 +1013,7 @@
     }
     clientIdInput.value = googleClientId;
     if (!googleClientId) {
-      driveStatus.textContent = "Tap 'Setup Client ID' once to enable 1-tap Drive sync.";
+      driveStatus.textContent = "Tap 'Setup ID' once to enable 1-tap Drive sync.";
     }
 
     function updateStartLabel() {
@@ -895,7 +1057,7 @@
       localStorage.removeItem(EMAIL_KEY);
       clientIdInput.value = "";
       drivePill.textContent = "Drive: Off";
-      drivePill.className = "pill";
+      drivePill.className = "pill hidden";
       driveConnectBtn.classList.remove("hidden");
       driveDrillsEl.classList.add("hidden");
       driveRefreshBtn.classList.add("hidden");
@@ -910,7 +1072,7 @@
         localStorage.setItem(TOKEN_EXP_KEY, String(tokenExpiryMs));
       } catch (_) {}
       drivePill.textContent = "Drive: Connected";
-      drivePill.className = "pill pill-try";
+      drivePill.className = "pill pill-try hidden";
     }
 
     function clearToken() {
@@ -942,7 +1104,7 @@
       return new Promise(function(resolve, reject) {
         if (accessToken && Date.now() < tokenExpiryMs - 60000) {
           drivePill.textContent = "Drive: Connected";
-          drivePill.className = "pill pill-try";
+          drivePill.className = "pill pill-try hidden";
           resolve(accessToken);
           return;
         }
@@ -1023,8 +1185,7 @@
     function updateLangUI() {
       var code = currentLang.toUpperCase();
       langPill.textContent = code;
-      headerSub.textContent = "EN prompt \u2192 your " + code + " try \u2192 native " + code + " \u2192 shadow";
-      driveHeading.textContent = "Google Drive (road_to_B1/" + currentLang + "/audio/)";
+      driveHeading.textContent = "Spoken Duet Drills (" + code + ")";
     }
     updateLangUI();
 
@@ -1340,8 +1501,18 @@
       }
     }
 
-    driveConnectBtn.addEventListener("click", function() { connectDrive(true); });
-    driveRefreshBtn.addEventListener("click", function() { listDriveDrills().catch(function(e) { driveStatus.textContent = e.message; }); });
+    driveConnectBtn.addEventListener("click", function() {
+      if (!googleClientId) {
+        driveConfigBox.classList.remove("hidden");
+        clientIdInput.focus();
+        return;
+      }
+      connectDrive(true);
+    });
+    driveRefreshBtn.addEventListener("click", function() {
+      listDriveDrills().catch(function(e) { driveStatus.textContent = e.message; });
+      driveReadyCallbacks.forEach(function(cb) { try { cb(); } catch (_) {} });
+    });
 
     var demoLoadBtn = document.getElementById("demo-load-btn");
     async function loadBuiltInSample() {
@@ -1369,7 +1540,7 @@
     };
 
     function setActiveTab(name) {
-      var target = tabPanels[name] ? name : "duet";
+      var target = tabPanels[name] ? name : "practice";
       Object.keys(tabPanels).forEach(function(k) {
         tabPanels[k].classList.toggle("hidden", k !== target);
       });
@@ -1405,13 +1576,15 @@
     if (window.TutorTracker) window.TutorTracker.initTrackerUI(window.TutorApp);
 
     var initialTab = (new URLSearchParams(location.search).get("tab") || "").toLowerCase();
-    if (initialTab && tabPanels[initialTab]) setActiveTab(initialTab);
-
-    // Auto-load sample when opened with ?demo=1, otherwise auto-resume valid Drive session
-    if (new URLSearchParams(location.search).get("demo") === "1") {
+    var isDemoParam = new URLSearchParams(location.search).get("demo") === "1";
+    if (isDemoParam) {
+      setActiveTab("duet");
       loadBuiltInSample();
-    } else if (googleClientId && accessToken && Date.now() < tokenExpiryMs - 60000) {
-      connectDrive(false);
+    } else {
+      setActiveTab(initialTab && tabPanels[initialTab] ? initialTab : "practice");
+      if (googleClientId && accessToken && Date.now() < tokenExpiryMs - 60000) {
+        connectDrive(false);
+      }
     }
 
     function applyLoadedBundle(parsed, sourceName) {
@@ -1428,6 +1601,7 @@
       drillCount.textContent = bundle.items.length + " items";
       drillKcs.textContent = bundle.focus_kcs && bundle.focus_kcs.length ? "Focus topics: " + bundle.focus_kcs.join(", ") : "";
       drillInfo.classList.remove("hidden");
+      if (drillEmptyHint) drillEmptyHint.classList.add("hidden");
       updateStartLabel();
     }
 

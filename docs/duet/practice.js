@@ -566,7 +566,7 @@
 
     async function refreshWorksheets() {
       if (!app.isConnected()) {
-        statusEl.textContent = "Sign in to Google Drive (on the Duet tab) to load road_to_B1/" + app.getLang() + "/worksheets/, or try the sample below.";
+        statusEl.textContent = "Click 'Sign in to Drive' in the top bar to load road_to_B1/" + app.getLang() + "/worksheets/, or try the sample below.";
         return;
       }
       statusEl.textContent = "Loading worksheets from road_to_B1/" + app.getLang() + "/worksheets/...";

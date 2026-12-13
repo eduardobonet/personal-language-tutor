@@ -118,6 +118,8 @@
         return (wa === null ? 999 : wa) - (wb === null ? 999 : wb);
       });
 
+      var cardsGrid = document.createElement("div");
+      cardsGrid.className = "tk-cards-grid";
       rows.forEach(function(r) {
         var code = String(r[0] || "").replace(/^KC_/, "");
         var name = String(r[1] || "");
@@ -164,8 +166,9 @@
         if (flags > 0) metaParts.push("?: " + flags);
         if (anki && anki !== "\u2014") metaParts.push("Anki: " + anki);
         card.querySelector(".tk-meta").textContent = metaParts.join(" \u00b7 ");
-        contentEl.appendChild(card);
+        cardsGrid.appendChild(card);
       });
+      contentEl.appendChild(cardsGrid);
     }
 
     function renderAudit(sheet) {
@@ -174,6 +177,8 @@
         contentEl.innerHTML = '<div class="sub">No audit history found.</div>';
         return;
       }
+      var aGrid = document.createElement("div");
+      aGrid.className = "tk-cards-grid";
       sheet.rows.slice().reverse().forEach(function(r) {
         var mod = String(r[2] || "Written");
         var corePct = formatPctVal(r[4]);
@@ -191,8 +196,9 @@
         card.querySelector(".tk-name").textContent = String(r[1] || "");
         card.querySelector(".tk-meta").textContent = "Opps: " + r[3] + " \u00b7 Bottleneck: " + String(r[8] || "\u2014").replace(/KC_/g, "");
         card.querySelector(".sub").textContent = String(r[9] || "").replace(/KC_/g, "");
-        contentEl.appendChild(card);
+        aGrid.appendChild(card);
       });
+      contentEl.appendChild(aGrid);
     }
 
     function renderRoadmap(sheet) {
@@ -201,6 +207,8 @@
         contentEl.innerHTML = '<div class="sub">No roadmap rows found.</div>';
         return;
       }
+      var rGrid = document.createElement("div");
+      rGrid.className = "tk-cards-grid";
       sheet.rows.forEach(function(r) {
         var card = document.createElement("div");
         card.className = "tk-card";
@@ -212,8 +220,9 @@
         card.querySelector(".badge-sm").textContent = String(r[2] || "planned");
         card.querySelector(".tk-name").textContent = String(r[1] || "");
         card.querySelector(".sub").textContent = String(r[4] || "");
-        contentEl.appendChild(card);
+        rGrid.appendChild(card);
       });
+      contentEl.appendChild(rGrid);
     }
 
     function renderCurrentSubtab() {
@@ -235,7 +244,7 @@
 
     async function refreshTracker() {
       if (!app.isConnected()) {
-        statusEl.textContent = "Sign in to Google Drive (on the Duet tab) to view road_to_B1/" + app.getLang() + "/tracker.json.";
+        statusEl.textContent = "Click 'Sign in to Drive' in the top bar to view road_to_B1/" + app.getLang() + "/tracker.json.";
         return;
       }
       statusEl.textContent = "Loading Learnable Topic Tracker from road_to_B1/" + app.getLang() + "/tracker.json...";
