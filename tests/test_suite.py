@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -454,6 +455,20 @@ class TestDuetWebPWA(unittest.TestCase):
         manifest = json.loads((DOCS_DUET_DIR / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["display"], "standalone")
         self.assertIn("start_url", manifest)
+        self.assertIn("scope", manifest)
+        self.assertIn("id", manifest)
+        icons = manifest.get("icons", [])
+        sizes = {ic.get("sizes") for ic in icons}
+        self.assertIn("192x192", sizes)
+        self.assertIn("512x512", sizes)
+        self.assertTrue(any("maskable" in ic.get("purpose", "") for ic in icons))
+        for ic in icons:
+            icon_path = DOCS_DUET_DIR / ic["src"].lstrip("./")
+            self.assertTrue(icon_path.is_file(), f"Missing PWA icon: {icon_path}")
+            raw = icon_path.read_bytes()
+            self.assertEqual(raw[:8], b"\x89PNG\r\n\x1a\n", f"Not a valid PNG: {icon_path}")
+            w, h = struct.unpack(">II", raw[16:24])
+            self.assertEqual(f"{w}x{h}", ic["sizes"], f"PNG dimensions mismatch for {icon_path}")
 
         sw_src = (DOCS_DUET_DIR / "sw.js").read_text(encoding="utf-8")
         self.assertIn("url.origin !== self.location.origin", sw_src)
@@ -484,6 +499,7 @@ class TestDuetWebPWA(unittest.TestCase):
             "createSilentAudioTimer",
             "buildLightTip",
             "extendBtn",
+            "beforeinstallprompt",
             "forceTimed",
         ):
             self.assertIn(needle, inline_js, f"Missing expected PWA hook: {needle}")

@@ -4,7 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>Language Duet — Personalized Language Tutor</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
@@ -254,6 +259,7 @@
         <div id="header-sub" class="sub">EN prompt &rarr; your NL try &rarr; native NL &rarr; shadow</div>
       </div>
       <div class="row" style="gap: 6px;">
+        <button id="install-btn" class="btn btn-sm btn-primary hidden" type="button" style="padding: 6px 11px; font-size: 12px;">Install App</button>
         <span id="lang-pill" class="pill pill-en">NL</span>
         <span id="drive-pill" class="pill">Drive: Off</span>
       </div>
@@ -445,6 +451,7 @@
     var TOKEN_EXP_KEY = "dutch_duet_google_token_exp";
     var EMAIL_KEY = "dutch_duet_google_email";
     var PACE_KEY = "language_duet_pace";
+    var LAST_LANG_KEY = "language_duet_last_lang";
     var HISTORY_KEY_PREFIX = "language_duet_history_";
     var DUE_DAYS = 5;
     var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
@@ -452,9 +459,20 @@
     function resolveLangFromUrl() {
       var params = new URLSearchParams(location.search);
       var qLang = (params.get("lang") || "").trim().toLowerCase();
-      if (/^[a-z]{2,5}$/.test(qLang)) return qLang;
+      if (/^[a-z]{2,5}$/.test(qLang)) {
+        try { localStorage.setItem(LAST_LANG_KEY, qLang); } catch (_) {}
+        return qLang;
+      }
       var m = location.pathname.replace(/\/+$/, "").match(/\/duet\/([a-z]{2,5})$/i);
-      if (m) return m[1].toLowerCase();
+      if (m) {
+        var pLang = m[1].toLowerCase();
+        try { localStorage.setItem(LAST_LANG_KEY, pLang); } catch (_) {}
+        return pLang;
+      }
+      try {
+        var saved = (localStorage.getItem(LAST_LANG_KEY) || "").trim().toLowerCase();
+        if (/^[a-z]{2,5}$/.test(saved)) return saved;
+      } catch (_) {}
       return "nl";
     }
     var currentLang = resolveLangFromUrl();
@@ -465,7 +483,29 @@
     var selectedDriveFileId = "";
 
     if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-      navigator.serviceWorker.register("./sw.js").catch(function() {});
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function() {});
+    }
+
+    var deferredInstallPrompt = null;
+    var installBtn = document.getElementById("install-btn");
+    var isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+    window.addEventListener("beforeinstallprompt", function(ev) {
+      ev.preventDefault();
+      deferredInstallPrompt = ev;
+      if (!isStandalone && installBtn) installBtn.classList.remove("hidden");
+    });
+    window.addEventListener("appinstalled", function() {
+      deferredInstallPrompt = null;
+      if (installBtn) installBtn.classList.add("hidden");
+    });
+    if (installBtn) {
+      installBtn.addEventListener("click", async function() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (_) {}
+        deferredInstallPrompt = null;
+        installBtn.classList.add("hidden");
+      });
     }
 
     var isSecure = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;

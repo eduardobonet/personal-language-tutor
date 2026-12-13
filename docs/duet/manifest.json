@@ -1,8 +1,47 @@
 {
+  "id": "./",
   "name": "Language Duet — Personalized Language Tutor",
   "short_name": "Language Duet",
-  "start_url": "./index.html",
+  "description": "Hands-free 4-beat spoken language drills with Bluetooth controls and Google Drive sync.",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b1120",
-  "theme_color": "#0f172a"
+  "theme_color": "#0f172a",
+  "categories": ["education"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dutch (NL) Duet",
+      "short_name": "Dutch (NL)",
+      "url": "./?lang=nl",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Italian (IT) Duet",
+      "short_name": "Italian (IT)",
+      "url": "./?lang=it",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
 }
