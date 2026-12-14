@@ -706,14 +706,22 @@ class TestCloudGrader(unittest.TestCase):
         self.assertIn("> **Status:** ✅ Goed!", updated_r1)
         self.assertIn("> **Feedback (Ronde 1):** Kijk nog eens naar inversie.", updated_r1)
 
-        # Round 2 reveals final corrections and closes cleanly (status: done, no Round 3 copy box)
+        # Round 2 reveals final corrections and opens Round 3 reinforcement box
         updated_r2, stats_r2 = grader.apply_grading_to_worksheet(raw, fake_grade, now_iso="2026-12-13T23:59:00Z")
-        self.assertEqual(stats_r2["status"], "done")
-        self.assertEqual(stats_r2["remaining"], 0)
+        self.assertEqual(stats_r2["status"], "feedback")
+        self.assertEqual(stats_r2["round"], 3)
+        self.assertEqual(stats_r2["remaining"], 2)
         self.assertIn(":::answer-key", updated_r2)
-        self.assertNotIn("[[check:q3]]", updated_r2)
-        self.assertNotIn("[[textarea:q5", updated_r2)
+        self.assertIn("[[check:q3]]", updated_r2)
+        self.assertIn("[[textarea:q5", updated_r2)
         self.assertIn("> **Feedback (Ronde 2):** Kijk nog eens naar inversie.", updated_r2)
+
+        # Round 3 closes cleanly (status: done, no Round 4 box)
+        updated_r3, stats_r3 = grader.apply_grading_to_worksheet(updated_r2, fake_grade, now_iso="2026-12-14T00:05:00Z")
+        self.assertEqual(stats_r3["status"], "done")
+        self.assertEqual(stats_r3["remaining"], 0)
+        self.assertNotIn("[[check:q3]]", updated_r3)
+        self.assertNotIn("[[textarea:q5", updated_r3)
 
         # Vertex AI global vs regional endpoint URL
         self.assertEqual(
