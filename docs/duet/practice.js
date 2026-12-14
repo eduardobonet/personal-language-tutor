@@ -491,6 +491,8 @@
     var saveTimer = null;
     var dirty = false;
     var saving = false;
+    var savePromise = null;
+    var submitting = false;
     var answers = {};
     var unsure = {};
 
@@ -592,7 +594,7 @@
     }
 
     async function saveProgressToDrive(manual) {
-      if (!activeDoc || !activeDoc.fields.length || !isEditingMode) return false;
+      if (!activeDoc || !activeDoc.fields.length || !isEditingMode || submitting) return false;
       saveLocalBuffer();
       var c = countAnswered(activeDoc, answers);
       if (!canSyncDrive()) {
@@ -611,34 +613,40 @@
       if (saveBtn) saveBtn.disabled = true;
       if (saveTopBtn) saveTopBtn.disabled = true;
       setDraftStatus("Saving to Drive (" + c.done + "/" + c.total + ")...");
-      try {
-        var nowIso = new Date().toISOString();
-        var mdOut = serializeWorksheetMarkdown(activeDoc, answers, unsure, "draft", nowIso);
-        var res = await patchDriveWorksheet(activeSource.fileId, mdOut);
-        activeDoc.meta.updated_at = nowIso;
-        if (activeDoc.meta.status === "open" && c.done > 0) activeDoc.meta.status = "in_progress";
-        if (res && res.modifiedTime) {
-          activeSource.modifiedTime = res.modifiedTime;
-          try {
-            localStorage.setItem(metaCacheKey(activeSource.fileId), JSON.stringify({
-              modifiedTime: res.modifiedTime,
-              meta: Object.assign({}, activeDoc.meta, { answered: c.done + "/" + c.total })
-            }));
-          } catch (_) {}
+      var doSave = (async function() {
+        try {
+          var nowIso = new Date().toISOString();
+          var mdOut = serializeWorksheetMarkdown(activeDoc, answers, unsure, "draft", nowIso);
+          if (submitting) return false;
+          var res = await patchDriveWorksheet(activeSource.fileId, mdOut);
+          activeDoc.meta.updated_at = nowIso;
+          if (activeDoc.meta.status === "open" && c.done > 0) activeDoc.meta.status = "in_progress";
+          if (res && res.modifiedTime) {
+            activeSource.modifiedTime = res.modifiedTime;
+            try {
+              localStorage.setItem(metaCacheKey(activeSource.fileId), JSON.stringify({
+                modifiedTime: res.modifiedTime,
+                meta: Object.assign({}, activeDoc.meta, { answered: c.done + "/" + c.total })
+              }));
+            } catch (_) {}
+          }
+          // Clear offline local buffer once Drive has the latest state!
+          clearLocalBuffer(activeDoc);
+          dirty = false;
+          setDraftStatus("Saved to Drive \u00b7 " + c.done + "/" + c.total + " \u2713 (" + formatClockNow() + ")");
+          return true;
+        } catch (err) {
+          setDraftStatus("Offline buffer saved \u2014 Drive sync failed: " + err.message);
+          return false;
+        } finally {
+          saving = false;
+          savePromise = null;
+          if (saveBtn) saveBtn.disabled = false;
+          if (saveTopBtn) saveTopBtn.disabled = false;
         }
-        // Clear offline local buffer once Drive has the latest state!
-        clearLocalBuffer(activeDoc);
-        dirty = false;
-        setDraftStatus("Saved to Drive \u00b7 " + c.done + "/" + c.total + " \u2713 (" + formatClockNow() + ")");
-        return true;
-      } catch (err) {
-        setDraftStatus("Offline buffer saved \u2014 Drive sync failed: " + err.message);
-        return false;
-      } finally {
-        saving = false;
-        if (saveBtn) saveBtn.disabled = false;
-        if (saveTopBtn) saveTopBtn.disabled = false;
-      }
+      })();
+      savePromise = doSave;
+      return doSave;
     }
 
     function scheduleAutoSave() {
@@ -1027,9 +1035,13 @@
         clearTimeout(saveTimer);
         saveTimer = null;
       }
+      submitting = true;
       submitBtn.disabled = true;
       submitBtn.textContent = "Submitting...";
       try {
+        if (savePromise) {
+          try { await savePromise; } catch (_) {}
+        }
         var res = await patchDriveWorksheet(activeSource.fileId, mdOut);
         activeDoc = parseWorksheetMarkdown(mdOut);
         if (res && res.modifiedTime) {
@@ -1061,6 +1073,8 @@
         submitErr.classList.remove("hidden");
         submitBtn.disabled = false;
         submitBtn.textContent = "Retry Submit Round " + round;
+      } finally {
+        submitting = false;
       }
     }
 
