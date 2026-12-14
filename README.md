@@ -26,6 +26,7 @@ An evidence-based, multi-language tutoring workspace that turns weekly tutor les
 │   │   └── anki/                        # Multi-Context & Cloze CSV decks, config.json, and manifest.json
 │   └── it/                              # Italian (or any new ISO language code — same layout!)
 ├── scripts/                             # Multi-language CLI tooling (anki_sync.py, docx_tools.py, sheet_tools.py, tutor_tts.py, duet_drill.py)
+├── cloud_grader/                        # Optional Cloud Run + Vertex AI Gemini auto-grader (see cloud_grader/README.md)
 ├── docs/                                # GitHub Pages site: project index (index.html), tracker screenshots (assets/), and Duet PWA (duet/)
 ├── tests/                               # Stdlib unittest suite (scripts, PWA JS, live workspace integrity)
 ├── AGENTS.md                            # Always-on tutoring, multi-language & Anki conventions for the AI agent
@@ -96,6 +97,9 @@ Because browser mic recording and Google OAuth require **HTTPS**, complete these
    - **Earbuds / Lock-screen controls:** Play/Pause pauses timer & recorder; **Next** advances to the next beat early (or advances in **Self-paced** mode); **Prev** repeats the current phrase or goes back.
    - **If you see *"Access blocked: has not completed the Google verification process"*:** Check **Google Auth Platform → Audience** and confirm Publishing status is **`Testing`** (not *In production*) and your exact Gmail is saved under **Test users**.
    - **Token lifetime:** Your OAuth token and email login hint are cached in `localStorage` so page reloads stay signed in for ~1 hour; after 1 hour, tapping Sign in skips the account picker.
+
+### 5. Optional Automatic Worksheet Review (Google Cloud Run + Vertex AI Gemini)
+To grade submitted single-file worksheets automatically (~5–15s after tapping **Submit**) and update `qmatrix.xlsx` + `tracker.json` on Drive without keeping API keys in the browser, deploy [`cloud_grader/`](cloud_grader/README.md) to Google Cloud Run (scales to zero, locked strictly to your Google account). See [`cloud_grader/README.md`](cloud_grader/README.md) for the full copy-paste setup commands.
 
 ## Weekly Workflow
 

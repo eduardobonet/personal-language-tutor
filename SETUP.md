@@ -127,7 +127,7 @@ gcloud run deploy tutor-grader \
   --set-env-vars "GCP_PROJECT=<PROJECT_ID>,VERTEX_LOCATION=global,GEMINI_MODEL=gemini-3.8-flash,ALLOWED_EMAILS=<YOUR_GMAIL>,ALLOWED_ORIGINS=https://<username>.github.io" \
   --project <PROJECT_ID>
 ```
-Then paste the Cloud Run URL into **Setup ID → Auto-Review Cloud Run URL** in the PWA (or pass `?grader_url=<URL>` once).
+Then paste the Cloud Run URL into **Setup ID → Auto-Review Cloud Run URL** in the PWA (or pass `?grader_url=<URL>` once). For the full copy-paste setup guide (including project creation, billing linking, verification, re-deploying, and troubleshooting), see [`cloud_grader/README.md`](cloud_grader/README.md).
 
 ---
 
