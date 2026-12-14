@@ -236,6 +236,9 @@ def build_grading_prompt(
     """Build strict anti-spoiler verify-answers system + user prompts for Gemini."""
     lang_label = LANG_NAMES.get(lang.lower(), lang.upper())
     round_num = int(parsed.get("round") or 1)
+    # Round 3+ is reinforcement typing after the Round 2 answer reveal: don't inflate KC retrieval scores
+    if round_num >= 3:
+        return sheet_tools.export_tracker_json(xlsx_path), False
     focus_kcs = parsed.get("meta", {}).get("focus_kcs") or []
 
     kc_lines = []
@@ -442,18 +445,18 @@ def apply_grading_to_worksheet(
             fb = str(g.get("feedback") or "").strip() or "Kijk nog eens goed naar deze zin en probeer opnieuw."
             out_lines.extend(attempt_lines)
             out_lines.append(f"> **Feedback (Ronde {current_round}):** {fb}")
-            if current_round < 2:
-                # Round 1 missed -> keep retry box open for Round 2
+            if current_round < 3:
+                # Round 1 missed -> retry box for Round 2; Round 2 missed -> reinforcement box for Round 3
                 remaining_count += 1
                 out_lines.append(_format_clean_marker(f_type, f_id, attr_str))
-                # Reset radio/checkbox selections so Round 2 starts clean
+                # Reset radio/checkbox selections so next round starts clean
                 for ol in opts_lines:
                     if f_type == "radio":
                         out_lines.append(re.sub(r"^-\s*\([xX]\)", "- ( )", ol))
                     else:
                         out_lines.append(re.sub(r"^-\s*\[[xX]\]", "- [ ]", ol))
             else:
-                # Round 2+ already reveals the full answer -> close item cleanly (no pointless Round 3 copy box)
+                # Round 3 closes the item cleanly
                 if opts_lines:
                     out_lines.extend(opts_lines)
             out_lines.append("")
@@ -555,6 +558,9 @@ def update_qmatrix_workbook(
     date_str = dt.strftime("%Y-%m-%d")
     ts_str = dt.strftime("%Y-%m-%d %H:%M")
     round_num = int(parsed.get("round") or 1)
+    # Round 3+ is reinforcement typing after the Round 2 answer reveal: don't inflate KC retrieval scores
+    if round_num >= 3:
+        return sheet_tools.export_tracker_json(xlsx_path), False
     ws_title = str(parsed.get("meta", {}).get("title") or parsed.get("meta", {}).get("id") or "Worksheet")
     focus_kcs = list(parsed.get("meta", {}).get("focus_kcs") or [])
 

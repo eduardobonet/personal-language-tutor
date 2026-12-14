@@ -9,7 +9,8 @@ A lightweight, scale-to-zero Python service (`cloud_grader/`) deployed on **Goog
 3. It authenticates to **Vertex AI Gemini** using Cloud Run's built-in service account IAM (`roles/aiplatform.user`) — **zero API keys** in the browser or repository.
 4. It grades open items in 100% target language:
    - **Round 1:** Calibrated anti-spoiler Level 1 pointer hints, leaving missed items open for Round 2 (`status: feedback`).
-   - **Round 2:** Receives full Round 1 attempts + feedback for consistency, credits minor spelling typos, reveals final corrections on remaining misses, and closes the worksheet cleanly (`status: done`).
+   - **Round 2:** Receives full Round 1 attempts + feedback for consistency, credits minor spelling typos, reveals final corrections on remaining misses, and opens a **Round 3 reinforcement box** so you can type the corrected sentence once (`status: feedback`).
+   - **Round 3:** Verifies the reinforcement sentences and closes the worksheet cleanly (`status: done`, without inflating Round 1/2 retrieval scores in `qmatrix.xlsx`).
 5. It deterministically rewrites the **same `.md` file** on Drive (preserving `:::answer-key ... :::` verbatim) and updates `road_to_B1/<lang>/qmatrix.xlsx` + `tracker.json` via `scripts/sheet_tools.py`.
 
 ---
