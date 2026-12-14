@@ -106,6 +106,29 @@ python3 scripts/tutor_tts.py --list-voices
    - Open `https://<username>.github.io/<repo>/<lang>?client_id=<CLIENT_ID>` once (saves Client ID in `localStorage` and strips it from the URL; language is selected directly from the URL).
    - Tap **Sign in to Google Drive** → install via **⋮ → Add to Home screen**.
 
+### D. Automatic Worksheet Review via Google Cloud Run + Vertex AI Gemini (Optional)
+`cloud_grader/` deploys a tiny scale-to-zero Python service to **Cloud Run** that grades submitted single-file worksheets with **Vertex AI (`gemini-2.5-flash`)** using Cloud Run's built-in service account (zero API keys in the browser), writes feedback directly back into `<id>.md`, and updates `qmatrix.xlsx` + `tracker.json` on Drive.
+
+```bash
+# 1. Enable APIs & grant Vertex AI access to the default Cloud Run service account
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com aiplatform.googleapis.com --project <PROJECT_ID>
+gcloud artifacts repositories create grader --repository-format=docker --location=europe-west4 --project <PROJECT_ID>
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:<PROJECT_NUMBER>-compute@developer.gserviceaccount.com" \
+  --role="roles/aiplatform.user"
+
+# 2. Build and deploy (locked strictly to ALLOWED_EMAILS via the caller's Drive Bearer token)
+gcloud builds submit --config cloud_grader/cloudbuild.yaml \
+  --substitutions=_IMAGE=europe-west4-docker.pkg.dev/<PROJECT_ID>/grader/tutor-grader:latest \
+  --project <PROJECT_ID> .
+gcloud run deploy tutor-grader \
+  --image europe-west4-docker.pkg.dev/<PROJECT_ID>/grader/tutor-grader:latest \
+  --region europe-west4 --allow-unauthenticated --memory 256Mi --min-instances 0 --max-instances 2 --timeout 120 \
+  --set-env-vars "GCP_PROJECT=<PROJECT_ID>,VERTEX_LOCATION=europe-west4,GEMINI_MODEL=gemini-2.5-flash,ALLOWED_EMAILS=<YOUR_GMAIL>,ALLOWED_ORIGINS=https://<username>.github.io" \
+  --project <PROJECT_ID>
+```
+Then paste the Cloud Run URL into **Setup ID → Auto-Review Cloud Run URL** in the PWA (or pass `?grader_url=<URL>` once).
+
 ---
 
 ## Step 4 — Verify Installation

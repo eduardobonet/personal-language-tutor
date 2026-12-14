@@ -1,0 +1,9 @@
+.git/
+.venv/
+road_to_B1/
+docs/
+tests/
+.agents/
+__pycache__/
+*.pyc
+.DS_Store

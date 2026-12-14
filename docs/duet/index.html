@@ -533,7 +533,7 @@
       </div>
     </div>
 
-    <!-- Collapsible Drive Client ID setup drawer (shared across all tabs) -->
+    <!-- Collapsible Drive Client ID & Auto-Review Grader setup drawer -->
     <div id="drive-config-box" class="panel hidden" style="padding: 14px 16px;">
       <div class="sub" style="margin-bottom: 6px;">
         Paste your Google Cloud OAuth Web Client ID (stored only in this browser's localStorage):
@@ -542,6 +542,14 @@
         <input id="client-id-input" class="input" style="flex:1; min-width: 220px;" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
         <button id="save-client-id-btn" class="btn btn-sm btn-green" type="button">Save &amp; Connect</button>
         <button id="clear-client-id-btn" class="btn btn-sm" type="button">Clear</button>
+      </div>
+      <div class="sub" style="margin: 12px 0 6px;">
+        Auto-Review Cloud Run URL (optional — grades submitted worksheets with Vertex AI Gemini):
+      </div>
+      <div class="row">
+        <input id="grader-url-input" class="input" style="flex:1; min-width: 220px;" placeholder="https://tutor-grader-xxxx.europe-west4.run.app" />
+        <button id="save-grader-url-btn" class="btn btn-sm" type="button">Save URL</button>
+        <button id="clear-grader-url-btn" class="btn btn-sm" type="button">Disable</button>
       </div>
     </div>
 
@@ -577,6 +585,7 @@
         <div class="row between" style="margin-bottom: 10px;">
           <button id="practice-back-btn" class="btn btn-sm" type="button">&larr; Worksheets</button>
           <div class="row" style="gap: 6px;">
+            <button id="practice-review-btn" class="btn btn-sm btn-primary hidden" type="button">Review with AI</button>
             <button id="practice-edit-btn" class="btn btn-sm hidden" type="button">Edit Answers</button>
             <button id="practice-save-top-btn" class="btn btn-sm" type="button">Save Progress</button>
             <span id="practice-form-badge" class="badge-sm badge-new">Round 1</span>
@@ -1568,9 +1577,51 @@
       });
     }
 
+    var GRADER_URL_KEY = "plt_grader_url";
+    var DEFAULT_GRADER_URL = (location.hostname === "eduardobonet.github.io" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+      ? ""
+      : "";
+    var graderUrlInput = document.getElementById("grader-url-input");
+    var saveGraderUrlBtn = document.getElementById("save-grader-url-btn");
+    var clearGraderUrlBtn = document.getElementById("clear-grader-url-btn");
+    var urlGraderParam = new URLSearchParams(location.search).get("grader_url");
+    if (urlGraderParam) {
+      try { localStorage.setItem(GRADER_URL_KEY, urlGraderParam.trim().replace(/\/+$/, "")); } catch (_) {}
+    }
+    function getGraderUrl() {
+      try {
+        var stored = localStorage.getItem(GRADER_URL_KEY);
+        if (stored === "__disabled__") return "";
+        if (stored) return stored.trim().replace(/\/+$/, "");
+      } catch (_) {}
+      return DEFAULT_GRADER_URL;
+    }
+    if (graderUrlInput) graderUrlInput.value = getGraderUrl();
+    if (saveGraderUrlBtn) {
+      saveGraderUrlBtn.addEventListener("click", function() {
+        var val = (graderUrlInput && graderUrlInput.value || "").trim().replace(/\/+$/, "");
+        try {
+          if (val) localStorage.setItem(GRADER_URL_KEY, val);
+          else localStorage.setItem(GRADER_URL_KEY, "__disabled__");
+        } catch (_) {}
+        driveConfigBox.classList.add("hidden");
+      });
+    }
+    if (clearGraderUrlBtn) {
+      clearGraderUrlBtn.addEventListener("click", function() {
+        try { localStorage.setItem(GRADER_URL_KEY, "__disabled__"); } catch (_) {}
+        if (graderUrlInput) graderUrlInput.value = "";
+        driveConfigBox.classList.add("hidden");
+      });
+    }
+
+    var trackerCtrl = null;
     window.TutorApp = {
       getLang: function() { return currentLang; },
       isConnected: function() { return !!(accessToken && Date.now() < tokenExpiryMs - 30000); },
+      getAccessToken: function() { return ensureToken(true); },
+      getGraderUrl: getGraderUrl,
+      refreshTracker: function() { if (trackerCtrl && trackerCtrl.refresh) trackerCtrl.refresh(); },
       driveFetch: driveFetch,
       findFolder: findFolder,
       createFolder: createFolder,
@@ -1585,7 +1636,7 @@
     };
 
     if (window.TutorPractice) window.TutorPractice.initPracticeUI(window.TutorApp);
-    if (window.TutorTracker) window.TutorTracker.initTrackerUI(window.TutorApp);
+    if (window.TutorTracker) trackerCtrl = window.TutorTracker.initTrackerUI(window.TutorApp);
 
     var initialTab = (new URLSearchParams(location.search).get("tab") || "").toLowerCase();
     var isDemoParam = new URLSearchParams(location.search).get("demo") === "1";

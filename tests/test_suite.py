@@ -667,6 +667,64 @@ class TestDuetWebPWA(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
 
 
+class TestCloudGrader(unittest.TestCase):
+    def test_grader_markdown_rewrite_and_qmatrix_update(self) -> None:
+        from cloud_grader import app as grader_app
+        from cloud_grader import grader
+
+        raw = (DOCS_DUET_DIR / "sample_worksheet.md").read_text(encoding="utf-8")
+        parsed = grader.parse_worksheet_for_grading(raw)
+        self.assertEqual(len(parsed["fields"]), 4)
+        sys_p, usr_p = grader.build_grading_prompt(parsed, lang="nl")
+        self.assertIn("Nederlands", sys_p)
+        self.assertIn("Sample Practice", usr_p)
+
+        fake_grade = {
+            "summary_target_lang": "Goed gedaan!",
+            "items": [
+                {"field_id": "q2", "passed": True, "status_note": "✅ Goed!", "feedback": "", "kcs": ["KC_BIJZIN_WO"]},
+                {"field_id": "q3", "passed": False, "status_note": "", "feedback": "Kijk nog eens naar inversie.", "kcs": ["KC_INV"]},
+                {"field_id": "q4", "passed": True, "status_note": "✅ Sterk!", "feedback": "", "kcs": ["KC_BIJZIN_WO"]},
+                {"field_id": "q5", "passed": False, "status_note": "", "feedback": "Leg kort uit waar het werkwoord staat.", "kcs": ["KC_BIJZIN_WO"]},
+            ],
+        }
+        updated_md, stats = grader.apply_grading_to_worksheet(raw, fake_grade, now_iso="2026-12-13T23:59:00Z")
+        self.assertEqual(stats["status"], "feedback")
+        self.assertEqual(stats["round"], 3)
+        self.assertEqual(stats["passed"], 2)
+        self.assertEqual(stats["remaining"], 2)
+        self.assertIn(":::answer-key", updated_md)
+        self.assertNotIn("[[input:q2", updated_md)
+        self.assertIn("[[check:q3]]", updated_md)
+        self.assertIn("> **Status:** ✅ Goed!", updated_md)
+        self.assertIn("> **Feedback (Ronde 2):** Kijk nog eens naar inversie.", updated_md)
+
+        # WSGI health & auth guard check
+        status_holder: list[str] = []
+
+        def start_resp(status: str, headers: list[tuple[str, str]]) -> None:
+            status_holder.append(status)
+
+        body = b"".join(grader_app.application({"REQUEST_METHOD": "GET", "PATH_INFO": "/health"}, start_resp))
+        self.assertEqual(status_holder[-1], "200 OK")
+        self.assertTrue(json.loads(body)["ok"])
+
+        body401 = b"".join(grader_app.application({"REQUEST_METHOD": "POST", "PATH_INFO": "/review"}, start_resp))
+        self.assertEqual(status_holder[-1], "401 Unauthorized")
+        self.assertFalse(json.loads(body401)["ok"])
+
+        qm = ROOT_DIR / "road_to_B1" / "nl" / "qmatrix.xlsx"
+        if qm.exists():
+            with tempfile.TemporaryDirectory() as td:
+                tmp_xlsx = Path(td) / "qmatrix.xlsx"
+                shutil.copy2(qm, tmp_xlsx)
+                tj, updated = grader.update_qmatrix_workbook(tmp_xlsx, parsed, fake_grade)
+                self.assertTrue(updated)
+                self.assertTrue(tj.is_file())
+                tj_data = json.loads(tj.read_text(encoding="utf-8"))
+                self.assertIn("active", tj_data.get("sheets", {}))
+
+
 class TestLiveWorkspaceDataIntegrity(unittest.TestCase):
     def test_all_anki_csvs_validate(self) -> None:
         anki_dir = ROOT_DIR / "road_to_B1" / "nl" / "anki"
