@@ -23,8 +23,8 @@ from typing import Any
 from cloud_grader import grader
 
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "").strip()
-VERTEX_LOCATION = os.environ.get("VERTEX_LOCATION", "europe-west4").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+VERTEX_LOCATION = os.environ.get("VERTEX_LOCATION", "global").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip()
 ALLOWED_EMAILS = {
     e.strip().lower()
     for e in os.environ.get("ALLOWED_EMAILS", "").split(",")
@@ -148,16 +148,25 @@ def _drive_create_file(name: str, parent_id: str, data: bytes, content_type: str
     return json.loads(raw.decode("utf-8"))
 
 
+def _vertex_generate_url(project: str, location: str, model: str) -> str:
+    host = (
+        "aiplatform.googleapis.com"
+        if location == "global"
+        else f"{location}-aiplatform.googleapis.com"
+    )
+    return (
+        f"https://{host}/v1/"
+        f"projects/{urllib.parse.quote(project, safe='')}/"
+        f"locations/{urllib.parse.quote(location, safe='')}/"
+        f"publishers/google/models/{urllib.parse.quote(model, safe='')}:generateContent"
+    )
+
+
 def _call_vertex_gemini(system_prompt: str, user_prompt: str) -> dict[str, Any]:
     if not GCP_PROJECT:
         raise RuntimeError("GCP_PROJECT env var is not configured on Cloud Run.")
     sa_token = _get_gcp_metadata_token()
-    url = (
-        f"https://{VERTEX_LOCATION}-aiplatform.googleapis.com/v1/"
-        f"projects/{urllib.parse.quote(GCP_PROJECT, safe='')}/"
-        f"locations/{urllib.parse.quote(VERTEX_LOCATION, safe='')}/"
-        f"publishers/google/models/{urllib.parse.quote(GEMINI_MODEL, safe='')}:generateContent"
-    )
+    url = _vertex_generate_url(GCP_PROJECT, VERTEX_LOCATION, GEMINI_MODEL)
     payload = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],

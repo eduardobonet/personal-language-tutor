@@ -675,10 +675,17 @@ class TestCloudGrader(unittest.TestCase):
         raw = (DOCS_DUET_DIR / "sample_worksheet.md").read_text(encoding="utf-8")
         parsed = grader.parse_worksheet_for_grading(raw)
         self.assertEqual(len(parsed["fields"]), 4)
+        # Verify Round 1 attempt + feedback history is captured for Round 2 consistency
+        q2_field = next(f for f in parsed["fields"] if f["id"] == "q2")
+        self.assertTrue(any("Ronde 1:" in a for a in q2_field["previous_attempts"]))
+        self.assertTrue(len(q2_field["previous_feedback"]) >= 1)
         sys_p, usr_p = grader.build_grading_prompt(parsed, lang="nl")
         self.assertIn("Nederlands", sys_p)
         self.assertIn("Sample Practice", usr_p)
+        self.assertIn("previous_feedback", usr_p)
 
+        # Round 1 -> Round 2 leaves missed items open for a 2nd attempt
+        raw_r1 = raw.replace("round: 2", "round: 1", 1)
         fake_grade = {
             "summary_target_lang": "Goed gedaan!",
             "items": [
@@ -688,16 +695,35 @@ class TestCloudGrader(unittest.TestCase):
                 {"field_id": "q5", "passed": False, "status_note": "", "feedback": "Leg kort uit waar het werkwoord staat.", "kcs": ["KC_BIJZIN_WO"]},
             ],
         }
-        updated_md, stats = grader.apply_grading_to_worksheet(raw, fake_grade, now_iso="2026-12-13T23:59:00Z")
-        self.assertEqual(stats["status"], "feedback")
-        self.assertEqual(stats["round"], 3)
-        self.assertEqual(stats["passed"], 2)
-        self.assertEqual(stats["remaining"], 2)
-        self.assertIn(":::answer-key", updated_md)
-        self.assertNotIn("[[input:q2", updated_md)
-        self.assertIn("[[check:q3]]", updated_md)
-        self.assertIn("> **Status:** ✅ Goed!", updated_md)
-        self.assertIn("> **Feedback (Ronde 2):** Kijk nog eens naar inversie.", updated_md)
+        updated_r1, stats_r1 = grader.apply_grading_to_worksheet(raw_r1, fake_grade, now_iso="2026-12-13T23:59:00Z")
+        self.assertEqual(stats_r1["status"], "feedback")
+        self.assertEqual(stats_r1["round"], 2)
+        self.assertEqual(stats_r1["passed"], 2)
+        self.assertEqual(stats_r1["remaining"], 2)
+        self.assertIn(":::answer-key", updated_r1)
+        self.assertNotIn("[[input:q2", updated_r1)
+        self.assertIn("[[check:q3]]", updated_r1)
+        self.assertIn("> **Status:** ✅ Goed!", updated_r1)
+        self.assertIn("> **Feedback (Ronde 1):** Kijk nog eens naar inversie.", updated_r1)
+
+        # Round 2 reveals final corrections and closes cleanly (status: done, no Round 3 copy box)
+        updated_r2, stats_r2 = grader.apply_grading_to_worksheet(raw, fake_grade, now_iso="2026-12-13T23:59:00Z")
+        self.assertEqual(stats_r2["status"], "done")
+        self.assertEqual(stats_r2["remaining"], 0)
+        self.assertIn(":::answer-key", updated_r2)
+        self.assertNotIn("[[check:q3]]", updated_r2)
+        self.assertNotIn("[[textarea:q5", updated_r2)
+        self.assertIn("> **Feedback (Ronde 2):** Kijk nog eens naar inversie.", updated_r2)
+
+        # Vertex AI global vs regional endpoint URL
+        self.assertEqual(
+            grader_app._vertex_generate_url("my-proj", "global", "gemini-3.8-flash"),
+            "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+        )
+        self.assertEqual(
+            grader_app._vertex_generate_url("my-proj", "europe-west4", "gemini-3.8-flash"),
+            "https://europe-west4-aiplatform.googleapis.com/v1/projects/my-proj/locations/europe-west4/publishers/google/models/gemini-3.8-flash:generateContent",
+        )
 
         # WSGI health & auth guard check
         status_holder: list[str] = []

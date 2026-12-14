@@ -103,6 +103,8 @@ def parse_worksheet_for_grading(md_text: str) -> dict[str, Any]:
     lines = clean_body.split("\n")
 
     current_heading = ""
+    pending_attempts: list[str] = []
+    pending_feedback: list[str] = []
     fields: list[dict[str, Any]] = []
     fields_by_id: dict[str, dict[str, Any]] = {}
     i = 0
@@ -110,6 +112,8 @@ def parse_worksheet_for_grading(md_text: str) -> dict[str, Any]:
         trimmed = lines[i].strip()
         if re.match(r"^#{1,3}\s+", trimmed):
             current_heading = re.sub(r"^#{1,3}\s+", "", trimmed).strip()
+            pending_attempts = []
+            pending_feedback = []
             i += 1
             continue
 
@@ -156,7 +160,8 @@ def parse_worksheet_for_grading(md_text: str) -> dict[str, Any]:
                 "options": opts,
                 "unsure": attrs.get("unsure") == "true" or f_id in (meta.get("unsure") or []),
                 "answer": draft_val,
-                "previous_feedback": [],
+                "previous_attempts": list(pending_attempts),
+                "previous_feedback": list(pending_feedback),
             }
             if not field_obj["answer"]:
                 if f_type == "radio":
@@ -185,13 +190,30 @@ def parse_worksheet_for_grading(md_text: str) -> dict[str, Any]:
                     break
                 val_lines.append(re.sub(r"^>\s?", "", nxt))
                 i += 1
+            raw_val = "\n".join(val_lines).strip()
             if f_id in fields_by_id and r_num == current_round:
-                raw_val = "\n".join(val_lines).strip()
                 if re.search(r"\s*`\?`\s*$", raw_val):
                     fields_by_id[f_id]["unsure"] = True
                     raw_val = re.sub(r"\s*`\?`\s*$", "", raw_val).strip()
                 if raw_val not in ("_(leeg)_", "_(geen)_", ""):
                     fields_by_id[f_id]["answer"] = raw_val
+            elif r_num < current_round:
+                pending_attempts.append(f"Ronde {r_num}: {raw_val}")
+            i += 1
+            continue
+
+        fbm = re.match(r"^>\s*\*\*Feedback(?:\s*\([^)]*\))?:\*\*\s*(.*)$", trimmed, re.IGNORECASE)
+        if fbm:
+            fb_lines = [fbm.group(1)]
+            while i + 1 < len(lines):
+                nxt = lines[i + 1].strip()
+                if not nxt.startswith(">"):
+                    break
+                if re.match(r"^>\s*\*\*(?:Ronde|Round|Feedback|Status)", nxt, re.IGNORECASE):
+                    break
+                fb_lines.append(re.sub(r"^>\s?", "", nxt))
+                i += 1
+            pending_feedback.append("\n".join(fb_lines).strip())
             i += 1
             continue
 
@@ -232,9 +254,14 @@ def build_grading_prompt(
         )
     else:
         hint_policy = (
-            f"ROUND {round_num} POLICY:\n"
-            "- If an item is STILL incorrect on Round 2+, give the full natural corrected sentence "
-            "plus a concise 1-sentence 'why' explanation in the target language."
+            f"ROUND {round_num} POLICY (FINAL CHANCE — CONSISTENCY & FAIRNESS):\n"
+            "- Carefully read each item's `previous_attempts` and `previous_feedback`.\n"
+            "- NEVER contradict your Round 1 feedback (e.g., if Round 1 approved word order or allowed imperfectum, "
+            "do NOT reject that same valid tense or word order on Round 2!).\n"
+            "- If the student clearly fixed the targeted grammar point and only left a minor 1-letter spelling typo "
+            "(e.g., 'fieste' for 'fietste', 'gebaken' for 'gebakken'), mark passed=true with a brief spelling tip in status_note.\n"
+            "- Only if a core grammatical error STILL remains on Round 2+, set passed=false and give the full natural "
+            "corrected sentence plus a concise 1-sentence 'why' explanation in the target language (this closes the item)."
         )
 
     system_prompt = (
@@ -262,6 +289,8 @@ def build_grading_prompt(
             "type": f["type"],
             "prompt": f["prompt"],
             "options": [o["label"] for o in f["options"]],
+            "previous_attempts": f.get("previous_attempts") or [],
+            "previous_feedback": f.get("previous_feedback") or [],
             "student_answer": f["answer"] or "(EMPTY)",
             "student_flagged_unsure": bool(f["unsure"]),
         }
@@ -410,17 +439,23 @@ def apply_grading_to_worksheet(
             out_lines.append(f"> **Status:** {note}")
             out_lines.append("")
         else:
-            remaining_count += 1
             fb = str(g.get("feedback") or "").strip() or "Kijk nog eens goed naar deze zin en probeer opnieuw."
             out_lines.extend(attempt_lines)
             out_lines.append(f"> **Feedback (Ronde {current_round}):** {fb}")
-            out_lines.append(_format_clean_marker(f_type, f_id, attr_str))
-            # Reset radio/checkbox selections so Round N+1 starts clean
-            for ol in opts_lines:
-                if f_type == "radio":
-                    out_lines.append(re.sub(r"^-\s*\([xX]\)", "- ( )", ol))
-                else:
-                    out_lines.append(re.sub(r"^-\s*\[[xX]\]", "- [ ]", ol))
+            if current_round < 2:
+                # Round 1 missed -> keep retry box open for Round 2
+                remaining_count += 1
+                out_lines.append(_format_clean_marker(f_type, f_id, attr_str))
+                # Reset radio/checkbox selections so Round 2 starts clean
+                for ol in opts_lines:
+                    if f_type == "radio":
+                        out_lines.append(re.sub(r"^-\s*\([xX]\)", "- ( )", ol))
+                    else:
+                        out_lines.append(re.sub(r"^-\s*\[[xX]\]", "- [ ]", ol))
+            else:
+                # Round 2+ already reveals the full answer -> close item cleanly (no pointless Round 3 copy box)
+                if opts_lines:
+                    out_lines.extend(opts_lines)
             out_lines.append("")
 
     next_status = "done" if remaining_count == 0 else "feedback"
