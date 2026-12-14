@@ -466,6 +466,7 @@
     var sampleBtn = document.getElementById("practice-sample-btn");
     var localFileInput = document.getElementById("practice-file-input");
     var backBtn = document.getElementById("practice-back-btn");
+    var reviewBtn = document.getElementById("practice-review-btn");
     var editBtn = document.getElementById("practice-edit-btn");
     var formTitle = document.getElementById("practice-form-title");
     var formBadge = document.getElementById("practice-form-badge");
@@ -730,6 +731,7 @@
         formBadge.className = "badge-sm badge-new";
       }
 
+      if (reviewBtn) reviewBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode && canSyncDrive() && app.getGraderUrl && app.getGraderUrl()));
       if (editBtn) editBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode));
       if (saveTopBtn) saveTopBtn.classList.toggle("hidden", !(hasFields && isEditingMode));
       if (actionRow) actionRow.classList.toggle("hidden", !(hasFields && isEditingMode));
@@ -933,6 +935,68 @@
       a.click();
     }
 
+    async function triggerAutoReview(fileId, round) {
+      var graderUrl = (app.getGraderUrl ? app.getGraderUrl() : "").replace(/\/+$/, "");
+      if (!graderUrl || !fileId || !app.getAccessToken) return false;
+      submitErr.classList.add("hidden");
+      submitOk.textContent = "Submitted to Drive \u2713 \u2014 Reviewing Round " + round + " with Gemini AI (~5\u201315s)...";
+      submitOk.classList.remove("hidden");
+      setDraftStatus("Reviewing Round " + round + " with Gemini AI...");
+      if (reviewBtn) {
+        reviewBtn.disabled = true;
+        reviewBtn.textContent = "Reviewing...";
+      }
+      try {
+        var tok = await app.getAccessToken();
+        var resp = await fetch(graderUrl + "/review", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + tok
+          },
+          body: JSON.stringify({ fileId: fileId, lang: app.getLang() })
+        });
+        var data = await resp.json().catch(function() { return {}; });
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || ("HTTP " + resp.status));
+        }
+        var updatedMd = data.updated_markdown || "";
+        if (updatedMd) {
+          var newMod = data.modified_time || new Date().toISOString();
+          try {
+            localStorage.setItem(metaCacheKey(fileId), JSON.stringify({
+              modifiedTime: newMod,
+              meta: parseFrontmatter(updatedMd).meta
+            }));
+          } catch (_) {}
+          openWorksheet(updatedMd, {
+            isDemo: false,
+            fileId: fileId,
+            name: (activeSource && activeSource.name) || "",
+            modifiedTime: newMod
+          });
+        }
+        var msg = data.status === "done"
+          ? ("AI Review complete \u2713 \u2014 All " + (data.passed || 0) + " items passed!")
+          : ("AI Review complete \u2713 \u2014 " + (data.passed || 0) + " passed, " + (data.remaining || 0) + " ready for Round " + (data.round || (round + 1)) + ".");
+        if (data.tracker_updated) msg += " Tracker updated!";
+        submitOk.textContent = msg;
+        submitOk.classList.remove("hidden");
+        refreshWorksheets();
+        if (app.refreshTracker) app.refreshTracker();
+        return true;
+      } catch (err) {
+        submitErr.textContent = "Saved to Drive \u2713 (Auto-review failed: " + err.message + " \u2014 tap 'Review with AI' to retry).";
+        submitErr.classList.remove("hidden");
+        return false;
+      } finally {
+        if (reviewBtn) {
+          reviewBtn.disabled = false;
+          reviewBtn.textContent = "Review with AI";
+        }
+      }
+    }
+
     async function handleSubmit(forceDownload) {
       if (!activeDoc) return;
       submitOk.classList.add("hidden");
@@ -984,9 +1048,14 @@
         updateFormChrome();
         updateProgress();
         setDraftStatus("Submitted (" + counts.done + "/" + counts.total + ") \u2713");
-        submitOk.textContent = "Updated road_to_B1/" + app.getLang() + "/worksheets/" + filename + " \u2713 \u2014 Ask your AI agent to review it!";
-        submitOk.classList.remove("hidden");
-        refreshWorksheets();
+        var hasGrader = !!(app.getGraderUrl && app.getGraderUrl());
+        if (hasGrader) {
+          await triggerAutoReview(activeSource.fileId, round);
+        } else {
+          submitOk.textContent = "Updated road_to_B1/" + app.getLang() + "/worksheets/" + filename + " \u2713 \u2014 Ask your AI agent to review it!";
+          submitOk.classList.remove("hidden");
+          refreshWorksheets();
+        }
       } catch (err) {
         submitErr.textContent = "Submit failed (" + err.message + "). You can download the .md below.";
         submitErr.classList.remove("hidden");
@@ -1130,6 +1199,12 @@
           openWorksheet(String(reader.result), { isDemo: true, name: file.name });
         };
         reader.readAsText(file);
+      });
+    }
+    if (reviewBtn) {
+      reviewBtn.addEventListener("click", function() {
+        if (!activeDoc || !activeSource || !activeSource.fileId) return;
+        triggerAutoReview(activeSource.fileId, activeDoc.meta.round || 1);
       });
     }
     if (editBtn) {
