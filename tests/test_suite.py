@@ -747,6 +747,22 @@ class TestCloudGrader(unittest.TestCase):
         self.assertEqual(status_holder[-1], "401 Unauthorized")
         self.assertFalse(json.loads(body401)["ok"])
 
+        # Verify OAuth client ID (aud/azp) hardening
+        with mock.patch.object(grader_app, "ALLOWED_CLIENT_IDS", {"expected-client.apps.googleusercontent.com"}):
+            with mock.patch.object(
+                grader_app,
+                "_http_json",
+                return_value=(200, json.dumps({"aud": "expected-client.apps.googleusercontent.com"}).encode("utf-8")),
+            ):
+                grader_app._verify_token_audience("tok-ok")
+            with mock.patch.object(
+                grader_app,
+                "_http_json",
+                return_value=(200, json.dumps({"aud": "other-app.apps.googleusercontent.com"}).encode("utf-8")),
+            ):
+                with self.assertRaises(PermissionError):
+                    grader_app._verify_token_audience("tok-bad")
+
         qm = ROOT_DIR / "road_to_B1" / "nl" / "qmatrix.xlsx"
         if qm.exists():
             with tempfile.TemporaryDirectory() as td:

@@ -30,6 +30,11 @@ ALLOWED_EMAILS = {
     for e in os.environ.get("ALLOWED_EMAILS", "").split(",")
     if e.strip()
 }
+ALLOWED_CLIENT_IDS = {
+    c.strip()
+    for c in os.environ.get("ALLOWED_CLIENT_IDS", "").split(",")
+    if c.strip()
+}
 ALLOWED_ORIGINS = {
     o.strip().rstrip("/")
     for o in os.environ.get(
@@ -69,7 +74,26 @@ def _get_gcp_metadata_token() -> str:
     return tok
 
 
+def _verify_token_audience(drive_token: str) -> None:
+    if not ALLOWED_CLIENT_IDS:
+        return
+    url = (
+        "https://www.googleapis.com/oauth2/v3/tokeninfo?"
+        + urllib.parse.urlencode({"access_token": drive_token})
+    )
+    try:
+        _, raw = _http_json(url, timeout=15.0)
+        info = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise PermissionError("Failed to verify OAuth token audience.") from exc
+    aud = str(info.get("aud") or "").strip()
+    azp = str(info.get("azp") or "").strip()
+    if aud not in ALLOWED_CLIENT_IDS and azp not in ALLOWED_CLIENT_IDS:
+        raise PermissionError("OAuth token was not issued for an authorized client ID.")
+
+
 def _verify_drive_user(drive_token: str) -> str:
+    _verify_token_audience(drive_token)
     url = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
     _, raw = _http_json(url, headers={"Authorization": f"Bearer {drive_token}"}, timeout=15.0)
     data = json.loads(raw.decode("utf-8"))
