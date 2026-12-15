@@ -599,6 +599,39 @@ class TestDuetWebPWA(unittest.TestCase):
         }}
         if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
         if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
+        const mockTracker = {{
+          sheets: {{
+            trend: {{
+              headers: ["KC Code", "Knowledge Component", "Priority", "2026-11-30", "2026-12-09 (23:18)", "2026-12-10 (Duet 1-3)", "2026-12-12 (Duet 5-7)", "2026-12-14 (CP2)", "Delta"],
+              rows: [
+                ["KC_BIJZIN_WO", "Bijzin word order", "High", 0.83, 0.33, 0.56, 0.68, 0.75, 0.42],
+                ["KC_SOFT_IMP", "Imperfectum", "High", "", 0.0, 0.0, 0.14, 0.38, 0.38]
+              ]
+            }},
+            audit: {{
+              headers: ["Timestamp", "Batch", "Modality", "Total Opps", "Tier 1 High 1st %", "All KCs", "Flags", "Anki", "Bottleneck", "Highlights"],
+              rows: [
+                ["2026-11-30 23:42", "Les 1", "Written", 412, 0.925, 0.913, 0, "", "", "Baseline"],
+                ["2026-12-10 08:08", "Duet 1-3", "Spoken", 108, 0.57, 0.528, 2, "", "", "Spoken jump"],
+                ["2026-12-12 09:49", "Duet 5-7", "Spoken", 96, 0.589, 0.552, 1, "", "", "Bijzin spoken"],
+                ["2026-12-14 22:46", "CP2 + Les 4", "Written", 812, 0.852, 0.825, 0, "", "", "CP2 done"]
+              ]
+            }}
+          }}
+        }};
+        const wTrend = T.buildTrendSeries(mockTracker.sheets.trend, mockTracker.sheets.audit, "written");
+        if (wTrend.cols.length !== 3 || wTrend.series.length !== 2) throw new Error("Bad written trend series");
+        const sTrend = T.buildTrendSeries(mockTracker.sheets.trend, mockTracker.sheets.audit, "spoken");
+        if (sTrend.cols.length !== 2 || sTrend.series.length !== 2) throw new Error("Bad spoken trend series");
+        const svg = T.renderLineChartSvg(wTrend, wTrend.defaultSelected);
+        if (!svg.includes("<svg") || !svg.includes("<polyline") || !svg.includes("80% target")) throw new Error("Bad SVG chart");
+        const rep = T.computeWeeklyReport(mockTracker, Date.parse("2026-12-15T12:00:00Z"));
+        if (rep.sessionCount !== 3 || rep.writtenOppsGained !== 400 || rep.spokenOppsWeek !== 204) {{
+          throw new Error("Bad weekly report: " + JSON.stringify(rep));
+        }}
+        if (!rep.topGain || rep.topGain.shortCode !== "BIJZIN_WO" || rep.topGain.delta !== 42) {{
+          throw new Error("Bad weekly topGain: " + JSON.stringify(rep.topGain));
+        }}
         console.log("PRACTICE + TRACKER OK");
         """
         res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
