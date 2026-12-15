@@ -464,6 +464,31 @@
     .tk-fill { height: 100%; border-radius: 999px; }
     .tk-bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--body); }
     .tk-meta { font-size: 11.5px; color: var(--muted); margin-top: 7px; }
+    .tk-stack { display: flex; flex-direction: column; gap: 12px; }
+    .tk-section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .tk-section-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .tk-weekly-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+    .tk-mini-stat { background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; }
+    .tk-mini-val { font-size: 18px; font-weight: 800; line-height: 1.15; }
+    .tk-mini-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .tk-mover-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tk-mover { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--body); }
+    .tk-mover-up { border-color: var(--green-border); background: var(--green-soft); color: var(--green-text); }
+    .tk-mover-down { border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber-text); }
+    .tk-milestone-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .tk-milestone { font-size: 12.5px; line-height: 1.45; color: var(--body); padding: 7px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); }
+    .tk-milestone strong { color: var(--text); }
+    .tk-chart-wrap { width: 100%; margin-top: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px 6px; overflow: hidden; }
+    .tk-chart-svg { width: 100%; height: auto; display: block; }
+    .tk-chart-readout { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 18px; }
+    .tk-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tk-legend-chip { appearance: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer; transition: opacity 0.12s ease, border-color 0.12s ease; }
+    .tk-legend-chip.active { color: var(--text); border-color: var(--border-strong); }
+    .tk-legend-chip:not(.active) { opacity: 0.48; }
+    .tk-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+    @media (min-width: 860px) {
+      .tk-weekly-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    }
     .pct-good { color: var(--green-text); }
     .tk-fill.pct-good { background: var(--green); }
     .pct-mid { color: var(--amber-text); }
@@ -789,7 +814,8 @@
         <div id="tracker-summary" class="tk-kpi-grid hidden"></div>
 
         <div id="tracker-subtabs" class="filter-bar hidden" style="margin-bottom: 12px;">
-          <button type="button" class="filter-chip active" data-tk-tab="active">Active Topics</button>
+          <button type="button" class="filter-chip active" data-tk-tab="overview">Overview</button>
+          <button type="button" class="filter-chip" data-tk-tab="active">Active Topics</button>
           <button type="button" class="filter-chip" data-tk-tab="audit">Audit Log</button>
           <button type="button" class="filter-chip" data-tk-tab="roadmap">B1 Roadmap</button>
         </div>
