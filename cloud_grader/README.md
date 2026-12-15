@@ -38,6 +38,7 @@ export GMAIL_ACCOUNT="your.email@gmail.com"
 export PROJECT_ID="personal-language-tutor-yourinitials"   # must be globally unique
 export BILLING_ACCOUNT_ID="XXXXXX-XXXXXX-XXXXXX"
 export GITHUB_USERNAME="your-github-username"
+export OAUTH_CLIENT_ID="1234567890-xxxx.apps.googleusercontent.com"  # optional: lock tokens to your Web Client ID
 export CLOUD_RUN_REGION="europe-west4"                     # pick closest region (e.g., us-central1, europe-west4)
 export VERTEX_LOCATION="global"                            # global endpoint supports latest Gemini models
 export GEMINI_MODEL="gemini-3.8-flash"
@@ -118,7 +119,7 @@ gcloud run deploy tutor-grader \
   --min-instances 0 \
   --max-instances 2 \
   --timeout 120 \
-  --set-env-vars "GCP_PROJECT=${PROJECT_ID},VERTEX_LOCATION=${VERTEX_LOCATION},GEMINI_MODEL=${GEMINI_MODEL},ALLOWED_EMAILS=${GMAIL_ACCOUNT},ALLOWED_ORIGINS=https://${GITHUB_USERNAME}.github.io" \
+  --set-env-vars "GCP_PROJECT=${PROJECT_ID},VERTEX_LOCATION=${VERTEX_LOCATION},GEMINI_MODEL=${GEMINI_MODEL},ALLOWED_EMAILS=${GMAIL_ACCOUNT},ALLOWED_CLIENT_IDS=${OAUTH_CLIENT_ID},ALLOWED_ORIGINS=https://${GITHUB_USERNAME}.github.io" \
   --project "$PROJECT_ID" \
   --account "$GMAIL_ACCOUNT"
 ```
@@ -153,6 +154,28 @@ curl -sS -i -X OPTIONS \
 On each browser / phone where you use the PWA:
 - Open **Setup ID** in the top bar → paste your `SERVICE_URL` into **Auto-Review Cloud Run URL** → click **Save URL** (stored in `localStorage`), **or**
 - Visit `https://<GITHUB_USERNAME>.github.io/<REPO>/<lang>?grader_url=<SERVICE_URL>` once.
+
+### 8. Add a Monthly Budget Alert (Recommended)
+
+Guard against unexpected spend with a €5/month (or $5/month) GCP Budget Alert scoped specifically to this project:
+
+```bash
+gcloud services enable billingbudgets.googleapis.com \
+  --project "$PROJECT_ID" \
+  --account "$GMAIL_ACCOUNT"
+
+gcloud billing budgets create \
+  --billing-account "$BILLING_ACCOUNT_ID" \
+  --billing-project "$PROJECT_ID" \
+  --display-name "Personal Language Tutor Monthly Cap" \
+  --filter-projects="projects/${PROJECT_NUMBER}" \
+  --budget-amount=5EUR \
+  --threshold-rule=percent=0.5 \
+  --threshold-rule=percent=0.8 \
+  --threshold-rule=percent=1.0 \
+  --threshold-rule=percent=1.0,basis=forecasted-spend \
+  --account "$GMAIL_ACCOUNT"
+```
 
 ---
 
