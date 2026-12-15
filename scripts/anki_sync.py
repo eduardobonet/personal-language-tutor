@@ -478,8 +478,9 @@ def anki_invoke(action: str, params: dict[str, Any] | None = None, url: str | No
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with opener.open(req, timeout=30) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.URLError as exc:
         raise AnkiConnectError(
