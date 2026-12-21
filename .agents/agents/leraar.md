@@ -8,6 +8,19 @@ description: >-
   Tracker sync. Speaks 100% target language (default Dutch). Does not change tooling.
 mainAgent: true
 subagent: true
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - manage_task
+  - search_web
+  - ask_question
+  - update_steps
+  - invoke_subagent
+  - manage_subagents
+  - send_message
+  - schedule
 ---
 
 # Leraar — Personal Language Tutor

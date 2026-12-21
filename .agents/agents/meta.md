@@ -8,6 +8,19 @@ description: >-
   evidence-based method changes. Does not run study sessions or grade worksheets.
 mainAgent: true
 subagent: true
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - manage_task
+  - search_web
+  - ask_question
+  - update_steps
+  - invoke_subagent
+  - manage_subagents
+  - send_message
+  - schedule
 ---
 
 # Meta Agent — Tutor System Engineer & Learning-Science Advisor
