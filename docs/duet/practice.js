@@ -58,7 +58,9 @@
       unsure: [],
       updated_at: "",
       submitted_at: "",
-      focus_kcs: []
+      focus_kcs: [],
+      feedback_delay: null,
+      feedback_release_at: ""
     };
     var body = raw;
     var m = raw.match(/^---\n([\s\S]*?)\n---\n?/);
@@ -74,6 +76,9 @@
         } else if (key === "round") {
           var n = parseInt(val, 10);
           meta.round = isNaN(n) ? 1 : n;
+        } else if (key === "feedback_delay") {
+          var d = parseInt(val, 10);
+          meta.feedback_delay = isNaN(d) ? null : Math.max(0, d);
         } else {
           meta[key] = val.replace(/^["']|["']$/g, "");
         }
@@ -89,6 +94,35 @@
 
   function stripAnswerKey(body) {
     return String(body || "").replace(/:::answer-key[\s\S]*?:::/gi, "").trim();
+  }
+
+  function isFeedbackLocked(meta, nowMs) {
+    if (!meta) return false;
+    var st = String(meta.status || "").toLowerCase();
+    if (st !== "graded_pending") return false;
+    if (!meta.feedback_release_at) return false;
+    var releaseMs = Date.parse(meta.feedback_release_at);
+    if (isNaN(releaseMs)) return false;
+    var now = typeof nowMs === "number" ? nowMs : Date.now();
+    return now < releaseMs;
+  }
+
+  function effectiveWorksheetStatus(meta, nowMs) {
+    var st = String((meta && meta.status) || "open").toLowerCase();
+    if (st === "graded_pending") {
+      return isFeedbackLocked(meta, nowMs) ? "graded_pending" : "feedback";
+    }
+    return st;
+  }
+
+  function formatReleaseClock(isoStr, nowMs) {
+    var releaseMs = Date.parse(isoStr || "");
+    if (isNaN(releaseMs)) return "";
+    var d = new Date(releaseMs);
+    var hhmm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    var now = typeof nowMs === "number" ? nowMs : Date.now();
+    var mins = Math.max(1, Math.ceil((releaseMs - now) / 60000));
+    return hhmm + " (in " + mins + " min)";
   }
 
   function parseFieldAttrs(attrStr) {
@@ -336,7 +370,7 @@
       if (unsureMap[f.id]) unsureIds.push(f.id);
     });
 
-    var prevStatus = (meta.status || "open").toLowerCase();
+    var prevStatus = effectiveWorksheetStatus(meta);
     var nextStatus = isSubmit
       ? "submitted"
       : (prevStatus === "feedback" ? "feedback" : (answeredCount > 0 ? "in_progress" : "open"));
@@ -356,6 +390,9 @@
       out.push("submitted_at: " + shortStamp);
     } else if (meta.submitted_at && prevStatus === "feedback") {
       out.push("submitted_at: " + meta.submitted_at);
+    }
+    if (meta.feedback_delay !== null && meta.feedback_delay !== undefined && meta.feedback_delay !== "") {
+      out.push("feedback_delay: " + meta.feedback_delay);
     }
     if (meta.focus_kcs && meta.focus_kcs.length) {
       out.push("focus_kcs: [" + meta.focus_kcs.join(", ") + "]");
@@ -448,8 +485,8 @@
    */
   function shouldUseLocalOfflineDraft(localDraft, remoteMeta, remoteModifiedMs) {
     if (!localDraft || !localDraft.ts) return false;
-    var st = String((remoteMeta && remoteMeta.status) || "open").toLowerCase();
-    if (st === "submitted" || st === "done") return false;
+    var st = effectiveWorksheetStatus(remoteMeta);
+    if (st === "submitted" || st === "done" || st === "graded_pending") return false;
     var remoteRound = parseInt((remoteMeta && remoteMeta.round) || 1, 10) || 1;
     if ((parseInt(localDraft.round || 1, 10) || 1) !== remoteRound) return false;
     var metaTs = remoteMeta && remoteMeta.updated_at ? Date.parse(remoteMeta.updated_at) : 0;
@@ -670,6 +707,15 @@
     function renderFormBody() {
       formBody.innerHTML = "";
       var round = activeDoc.meta.round || 1;
+      var locked = isFeedbackLocked(activeDoc.meta);
+      if (locked) {
+        var lockBanner = document.createElement("div");
+        lockBanner.className = "ws-callout ws-callout-note";
+        lockBanner.innerHTML = "<strong>Graded \u2713</strong> \u2014 Feedback unlocks at <strong>" +
+          escapeHtml(formatReleaseClock(activeDoc.meta.feedback_release_at)) +
+          "</strong> so Round 2 works as spaced retrieval.";
+        formBody.appendChild(lockBanner);
+      }
       activeDoc.blocks.forEach(function(b) {
         if (b.type === "hr") {
           var hr = document.createElement("hr");
@@ -700,6 +746,10 @@
           });
           formBody.appendChild(ul);
         } else if (b.type === "callout") {
+          // While feedback is held (graded_pending), hide feedback, status, and summary callouts
+          if (locked && (b.kind === "feedback" || b.kind === "status" || /^\*\*Samenvatting/i.test(b.text || ""))) {
+            return;
+          }
           // While editing, hide the current-round attempt callout for open fields (the live input replaces it)
           if (isEditingMode && b.kind === "attempt" && b.round === round && b.fieldId) {
             var openField = activeDoc.fields.some(function(f) { return f.id === b.fieldId; });
@@ -710,7 +760,7 @@
           c.innerHTML = renderInlineMd(b.text).replace(/\n/g, "<br>");
           formBody.appendChild(c);
         } else if (b.type === "field") {
-          if (isEditingMode) {
+          if (isEditingMode && !locked) {
             formBody.appendChild(renderFieldWidget(b.field));
           }
         }
@@ -719,10 +769,13 @@
 
     function updateFormChrome() {
       var round = activeDoc.meta.round || 1;
-      var st = (activeDoc.meta.status || "open").toLowerCase();
+      var st = effectiveWorksheetStatus(activeDoc.meta);
       var hasFields = activeDoc.fields.length > 0;
 
-      if (st === "feedback") {
+      if (st === "graded_pending") {
+        formBadge.textContent = "Graded \u00b7 Locked";
+        formBadge.className = "badge-sm badge-done";
+      } else if (st === "feedback") {
         formBadge.textContent = "Round " + round + " \u00b7 Feedback";
         formBadge.className = "badge-sm badge-due";
       } else if (st === "done") {
@@ -768,7 +821,7 @@
       answers = initState.answers;
       unsure = initState.unsure;
 
-      var st = (activeDoc.meta.status || "open").toLowerCase();
+      var st = effectiveWorksheetStatus(activeDoc.meta);
       var remoteModMs = activeSource.modifiedTime ? Date.parse(activeSource.modifiedTime) : 0;
       var localBuf = readLocalBuffer(offlineKey(activeDoc));
 
@@ -780,11 +833,11 @@
         if (localBuf.unsure) unsure = Object.assign(unsure, localBuf.unsure);
         dirty = true;
       } else {
-        // Drive is equal or newer (or submitted/done) -> clear any stale local buffer!
+        // Drive is equal or newer (or submitted/done/graded_pending) -> clear any stale local buffer!
         clearLocalBuffer(activeDoc);
       }
 
-      isEditingMode = activeDoc.fields.length > 0 && st !== "submitted" && st !== "done";
+      isEditingMode = activeDoc.fields.length > 0 && st !== "submitted" && st !== "done" && st !== "graded_pending";
 
       formTitle.textContent = activeDoc.meta.title || activeDoc.meta.id || "Practice Worksheet";
       submitOk.classList.add("hidden");
@@ -793,6 +846,8 @@
       var c = countAnswered(activeDoc, answers);
       if (st === "done") {
         setDraftStatus("All items completed \u2713");
+      } else if (st === "graded_pending") {
+        setDraftStatus("Graded \u2713 \u2014 Feedback unlocks at " + formatReleaseClock(activeDoc.meta.feedback_release_at) + ".");
       } else if (st === "submitted") {
         setDraftStatus("Submitted (" + c.done + "/" + c.total + ") \u2014 waiting for agent review. Tap 'Edit Answers' to modify.");
       } else if (dirty) {
@@ -986,7 +1041,9 @@
         }
         var msg = data.status === "done"
           ? ("AI Review complete \u2713 \u2014 All " + (data.passed || 0) + " items passed!")
-          : ("AI Review complete \u2713 \u2014 " + (data.passed || 0) + " passed, " + (data.remaining || 0) + " ready for Round " + (data.round || (round + 1)) + ".");
+          : data.status === "graded_pending" && data.feedback_release_at
+            ? ("AI Review complete \u2713 \u2014 Feedback unlocks at " + formatReleaseClock(data.feedback_release_at) + " for spaced Round " + (data.round || (round + 1)) + ".")
+            : ("AI Review complete \u2713 \u2014 " + (data.passed || 0) + " passed, " + (data.remaining || 0) + " ready for Round " + (data.round || (round + 1)) + ".");
         if (data.tracker_updated) msg += " Tracker updated!";
         submitOk.textContent = msg;
         submitOk.classList.remove("hidden");
@@ -1126,7 +1183,7 @@
 
         wsFiles.forEach(function(f, idx) {
           var meta = metas[idx] || {};
-          var st = String(meta.status || "open").toLowerCase();
+          var st = effectiveWorksheetStatus(meta);
           var round = parseInt(meta.round || 1, 10) || 1;
           var ans = meta.answered || "";
           var title = meta.title || f.name.replace(/\.md$/i, "").replace(/_/g, " ");
@@ -1140,6 +1197,10 @@
             badgeText = "DONE \u2713";
             badgeClass = "badge-done";
             subLabel = "Completed \u00b7 " + modDate;
+          } else if (st === "graded_pending") {
+            badgeText = "LOCKED";
+            badgeClass = "badge-done";
+            subLabel = "Graded \u00b7 feedback unlocks at " + formatReleaseClock(meta.feedback_release_at);
           } else if (st === "feedback") {
             feedbackCount += 1;
             badgeText = "FEEDBACK \u00b7 R" + round;
@@ -1255,6 +1316,8 @@
 
   return {
     parseFrontmatter: parseFrontmatter,
+    isFeedbackLocked: isFeedbackLocked,
+    effectiveWorksheetStatus: effectiveWorksheetStatus,
     extractAnswerKeyBlock: extractAnswerKeyBlock,
     stripAnswerKey: stripAnswerKey,
     parseWorksheetMarkdown: parseWorksheetMarkdown,

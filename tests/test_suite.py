@@ -597,6 +597,23 @@ class TestDuetWebPWA(unittest.TestCase):
         if (!P.shouldUseLocalOfflineDraft({{ ts: tMobile + 10000, round: 1 }}, {{ status: "in_progress", round: 1, updated_at: "2026-12-13T18:00:00.000Z" }}, tMobile)) {{
           throw new Error("Newer offline buffer should be restored");
         }}
+        // Test delayed feedback hold (graded_pending + feedback_release_at)
+        const pendingMeta = P.parseFrontmatter("---\\nid: w1\\nstatus: graded_pending\\nfeedback_delay: 60\\nfeedback_release_at: 2026-12-21T13:00:00Z\\n---\\nBody").meta;
+        if (pendingMeta.feedback_delay !== 60 || pendingMeta.feedback_release_at !== "2026-12-21T13:00:00Z") {{
+          throw new Error("Frontmatter feedback_delay/feedback_release_at parse failed");
+        }}
+        if (!P.isFeedbackLocked(pendingMeta, Date.parse("2026-12-21T12:30:00Z"))) {{
+          throw new Error("Feedback should be locked before release timestamp");
+        }}
+        if (P.effectiveWorksheetStatus(pendingMeta, Date.parse("2026-12-21T12:30:00Z")) !== "graded_pending") {{
+          throw new Error("Effective status should be graded_pending while locked");
+        }}
+        if (P.isFeedbackLocked(pendingMeta, Date.parse("2026-12-21T13:00:00Z"))) {{
+          throw new Error("Feedback should unlock at release timestamp");
+        }}
+        if (P.effectiveWorksheetStatus(pendingMeta, Date.parse("2026-12-21T13:00:00Z")) !== "feedback") {{
+          throw new Error("Effective status should transition to feedback once unlocked");
+        }}
         if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
         if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
         const mockTracker = {{
@@ -739,9 +756,30 @@ class TestCloudGrader(unittest.TestCase):
         self.assertIn("> **Status:** ✅ Goed!", updated_r1)
         self.assertIn("> **Feedback (Ronde 1):** Kijk nog eens naar inversie.", updated_r1)
 
-        # Round 2 reveals final corrections and opens Round 3 reinforcement box
-        updated_r2, stats_r2 = grader.apply_grading_to_worksheet(raw, fake_grade, now_iso="2026-12-13T23:59:00Z")
+        # Round 1 with 60-min feedback delay -> graded_pending + feedback_release_at
+        updated_r1_delayed, stats_r1_delayed = grader.apply_grading_to_worksheet(
+            raw_r1, fake_grade, now_iso="2026-12-13T23:59:00Z", default_feedback_delay_minutes=60
+        )
+        self.assertEqual(stats_r1_delayed["status"], "graded_pending")
+        self.assertEqual(stats_r1_delayed["feedback_release_at"], "2026-12-14T00:59:00Z")
+        self.assertIn("status: graded_pending", updated_r1_delayed)
+        self.assertIn("feedback_release_at: 2026-12-14T00:59:00Z", updated_r1_delayed)
+
+        # Round 1 with explicit feedback_delay: 0 overrides default delay (immediate feedback)
+        raw_r1_imm = raw_r1.replace("round: 1", "round: 1\nfeedback_delay: 0", 1)
+        updated_r1_imm, stats_r1_imm = grader.apply_grading_to_worksheet(
+            raw_r1_imm, fake_grade, now_iso="2026-12-13T23:59:00Z", default_feedback_delay_minutes=60
+        )
+        self.assertEqual(stats_r1_imm["status"], "feedback")
+        self.assertEqual(stats_r1_imm["feedback_release_at"], "")
+        self.assertIn("feedback_delay: 0", updated_r1_imm)
+
+        # Round 2 reveals final corrections immediately (even with default delay) and opens Round 3 reinforcement box
+        updated_r2, stats_r2 = grader.apply_grading_to_worksheet(
+            raw, fake_grade, now_iso="2026-12-13T23:59:00Z", default_feedback_delay_minutes=60
+        )
         self.assertEqual(stats_r2["status"], "feedback")
+        self.assertEqual(stats_r2["feedback_release_at"], "")
         self.assertEqual(stats_r2["round"], 3)
         self.assertEqual(stats_r2["remaining"], 2)
         self.assertIn(":::answer-key", updated_r2)
@@ -749,7 +787,11 @@ class TestCloudGrader(unittest.TestCase):
         self.assertIn("[[textarea:q5", updated_r2)
         self.assertIn("> **Feedback (Ronde 2):** Kijk nog eens naar inversie.", updated_r2)
 
-        # Round 3 closes cleanly (status: done, no Round 4 box)
+        # Round 3 prompt builds cleanly and Round 3 closes cleanly (status: done, no Round 4 box)
+        parsed_r3 = grader.parse_worksheet_for_grading(updated_r2)
+        sys_p3, usr_p3 = grader.build_grading_prompt(parsed_r3, lang="nl")
+        self.assertIn("ROUND 3", sys_p3)
+        self.assertIn("Round: 3", usr_p3)
         updated_r3, stats_r3 = grader.apply_grading_to_worksheet(updated_r2, fake_grade, now_iso="2026-12-14T00:05:00Z")
         self.assertEqual(stats_r3["status"], "done")
         self.assertEqual(stats_r3["remaining"], 0)

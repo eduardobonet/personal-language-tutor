@@ -25,6 +25,10 @@ from cloud_grader import grader
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "").strip()
 VERTEX_LOCATION = os.environ.get("VERTEX_LOCATION", "global").strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip()
+try:
+    DEFAULT_FEEDBACK_DELAY_MINUTES = max(0, int(os.environ.get("FEEDBACK_DELAY_MINUTES", "60").strip()))
+except ValueError:
+    DEFAULT_FEEDBACK_DELAY_MINUTES = 60
 ALLOWED_EMAILS = {
     e.strip().lower()
     for e in os.environ.get("ALLOWED_EMAILS", "").split(",")
@@ -252,15 +256,17 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
     md_text = _drive_get_bytes(file_id, drive_token).decode("utf-8")
     parsed = grader.parse_worksheet_for_grading(md_text)
 
-    if not parsed["fields"] or str(parsed["meta"].get("status", "")).lower() == "done":
+    cur_status = str(parsed["meta"].get("status", "")).lower()
+    if not parsed["fields"] or cur_status in ("done", "graded_pending"):
         return {
             "ok": True,
-            "already_done": True,
-            "status": "done",
+            "already_done": cur_status == "done" or not parsed["fields"],
+            "status": cur_status or "done",
             "round": parsed["round"],
             "passed": 0,
-            "remaining": 0,
+            "remaining": len(parsed["fields"]),
             "summary": "",
+            "feedback_release_at": parsed["meta"].get("feedback_release_at", ""),
             "tracker_updated": False,
             "updated_markdown": md_text,
         }
@@ -293,7 +299,12 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
 
     now_dt = datetime.now(timezone.utc)
     now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    updated_md, stats = grader.apply_grading_to_worksheet(md_text, grade_result, now_iso=now_iso)
+    updated_md, stats = grader.apply_grading_to_worksheet(
+        md_text,
+        grade_result,
+        now_iso=now_iso,
+        default_feedback_delay_minutes=DEFAULT_FEEDBACK_DELAY_MINUTES,
+    )
 
     patch_meta = _drive_patch_bytes(
         file_id,
@@ -336,6 +347,7 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
         "remaining": stats["remaining"],
         "total": stats["total"],
         "summary": stats["summary"],
+        "feedback_release_at": stats.get("feedback_release_at", ""),
         "tracker_updated": tracker_updated,
         "modified_time": patch_meta.get("modifiedTime", ""),
         "updated_markdown": updated_md,

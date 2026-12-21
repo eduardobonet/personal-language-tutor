@@ -17,7 +17,11 @@ Use this workflow whenever checking Eduardo's answers in any single-file interac
 > 1. Edit the **same file** (`road_to_B1/<lang>/worksheets/<id>.md`) in place — keep every original question, Eduardo's `> **Ronde N (qK):** ...` history, and the `:::answer-key ... :::` block at the bottom intact.
 > 2. On solid/passed items: remove the `[[input:...]]` / `[[radio:...]]` / `[[check:...]]` / `[[textarea:...]]` marker (keeping options and `> **Ronde N (qK):** ...`) and add `> **Status:** ✅ Goed!`.
 > 3. On items needing a 2nd/3rd chance: add `> **Feedback (Ronde N):** <strict Level 1 light hint in target language>` right after `> **Ronde N (qK):** ...`, and place a clean retry marker (`[[input:qK | ...]]` / `[[radio:qK]]` with all `- ( )` unchecked / `[[check:qK]]` with all `- [ ]` unchecked / `[[textarea:qK]]`) right underneath so the PWA renders a fresh retry box!
-> 4. Update frontmatter to `round: <N+1>`, `status: feedback`, `answered: 0/<open_count>`, and `updated_at: <ISO>` (or `status: done` once all items are complete!). The PWA immediately highlights it as **`FEEDBACK · R2`** across all devices.
+> 4. Update frontmatter to `round: <N+1>`, `answered: 0/<open_count>`, `updated_at: <ISO>`, and:
+>    - If all items passed: `status: done`.
+>    - If grading **Round 1** with open items and `feedback_delay` is not `0` (default `60` min): set `status: graded_pending` and `feedback_release_at: <now + delay ISO UTC>` so the PWA holds Round 1 hints for spaced Round 2 retrieval (unless Eduardo asks for immediate feedback in chat).
+>    - If `feedback_delay: 0` (e.g., first sheet of a brand-new grammar point) or grading Round 2+: set `status: feedback` immediately. The PWA highlights unlocked sheets as **`FEEDBACK · R2`** across all devices.
+> 5. Grade each 10-item sheet independently as soon as it is submitted — never wait for all 5 sheets of a lesson set to be completed.
 
 The #1 goal of Round 1 verification is **productive retrieval without spoilers**: give just enough of a pointer for Eduardo to diagnose and repair his own sentence—never hand him letters, stems, rhyming hints, or pre-assembled word fragments that let him reconstruct the answer mechanically.
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +54,8 @@ def parse_frontmatter(md_text: str) -> tuple[dict[str, Any], str]:
         "updated_at": "",
         "submitted_at": "",
         "focus_kcs": [],
+        "feedback_delay": None,
+        "feedback_release_at": "",
     }
     body = raw
     m = re.match(r"^---\n([\s\S]*?)\n---\n?", raw)
@@ -77,6 +79,11 @@ def parse_frontmatter(md_text: str) -> tuple[dict[str, Any], str]:
                     meta["round"] = int(val)
                 except ValueError:
                     meta["round"] = 1
+            elif key == "feedback_delay":
+                try:
+                    meta["feedback_delay"] = max(0, int(val))
+                except ValueError:
+                    meta["feedback_delay"] = None
             else:
                 meta[key] = val.strip("\"'")
     return meta, body
@@ -236,9 +243,6 @@ def build_grading_prompt(
     """Build strict anti-spoiler verify-answers system + user prompts for Gemini."""
     lang_label = LANG_NAMES.get(lang.lower(), lang.upper())
     round_num = int(parsed.get("round") or 1)
-    # Round 3+ is reinforcement typing after the Round 2 answer reveal: don't inflate KC retrieval scores
-    if round_num >= 3:
-        return sheet_tools.export_tracker_json(xlsx_path), False
     focus_kcs = parsed.get("meta", {}).get("focus_kcs") or []
 
     kc_lines = []
@@ -325,6 +329,7 @@ def apply_grading_to_worksheet(
     md_text: str,
     grade_result: dict[str, Any],
     now_iso: str | None = None,
+    default_feedback_delay_minutes: int = 0,
 ) -> tuple[str, dict[str, Any]]:
     """Deterministically apply structured Gemini grading onto the single-file worksheet.
 
@@ -332,11 +337,22 @@ def apply_grading_to_worksheet(
     - Passed items: removes input marker, keeps options & `> **Ronde N (id):**`, adds `> **Status:** ...`.
     - Missed items: keeps `> **Ronde N (id):**`, adds `> **Feedback (Ronde N):** ...`,
       and places a fresh reset interactive marker directly underneath for Round N+1.
+    - When grading Round 1 with remaining items and a positive delay (from frontmatter
+      `feedback_delay` or `default_feedback_delay_minutes`), sets `status: graded_pending`
+      and `feedback_release_at` so the PWA holds Round 1 hints until that timestamp.
     """
     meta, body = parse_frontmatter(md_text)
     clean_body, answer_key = extract_answer_key(body)
     current_round = int(meta.get("round") or 1)
-    iso = now_iso or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if now_iso:
+        iso = now_iso
+        try:
+            now_dt = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+        except ValueError:
+            now_dt = datetime.now(timezone.utc)
+    else:
+        now_dt = datetime.now(timezone.utc)
+        iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     graded_by_id: dict[str, dict[str, Any]] = {}
     for item in grade_result.get("items") or []:
@@ -461,7 +477,21 @@ def apply_grading_to_worksheet(
                     out_lines.extend(opts_lines)
             out_lines.append("")
 
-    next_status = "done" if remaining_count == 0 else "feedback"
+    delay_minutes = 0
+    if current_round == 1 and remaining_count > 0:
+        if meta.get("feedback_delay") is not None:
+            delay_minutes = max(0, int(meta["feedback_delay"]))
+        else:
+            delay_minutes = max(0, int(default_feedback_delay_minutes or 0))
+
+    feedback_release_at = ""
+    if remaining_count == 0:
+        next_status = "done"
+    elif delay_minutes > 0:
+        next_status = "graded_pending"
+        feedback_release_at = (now_dt + timedelta(minutes=delay_minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        next_status = "feedback"
     next_round = current_round if remaining_count == 0 else (current_round + 1)
     total_graded = passed_count + remaining_count
 
@@ -483,6 +513,10 @@ def apply_grading_to_worksheet(
     fm_lines.append(f"updated_at: {iso}")
     if meta.get("submitted_at"):
         fm_lines.append(f"submitted_at: {meta['submitted_at']}")
+    if meta.get("feedback_delay") is not None:
+        fm_lines.append(f"feedback_delay: {int(meta['feedback_delay'])}")
+    if feedback_release_at:
+        fm_lines.append(f"feedback_release_at: {feedback_release_at}")
     focus_kcs = meta.get("focus_kcs") or []
     if focus_kcs:
         fm_lines.append(f"focus_kcs: [{', '.join(focus_kcs)}]")
@@ -510,6 +544,7 @@ def apply_grading_to_worksheet(
         "remaining": remaining_count,
         "total": total_graded,
         "summary": summary_txt,
+        "feedback_release_at": feedback_release_at,
     }
     return full_md, stats
 

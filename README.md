@@ -68,7 +68,7 @@ python3 -m venv .venv
 ### 4. Hands-Free Duet PWA + Google Drive Sign-In (GitHub Pages & Google Cloud Console)
 `docs/duet/` is an **installable Android WebAPK PWA** (100% static, zero backend) routed by URL (`<site>/nl`, `<site>/it`, or `<site>/duet/<lang>`) with 3 tabs:
 - **Duet**: Loads `.duet.json` drills + `catalog.json` from `road_to_B1/<lang>/audio/drills/`, recommends your next unplayed/due drill across 50+ drills, records mixed `.webm` audio with lock-screen WebAudio timing, and uploads to `audio/inbox/`.
-- **Practice**: Renders single-file interactive Markdown worksheets (`road_to_B1/<lang>/worksheets/*.md`) with text boxes, radio choices, checkboxes, `?` flags, auto-saved cross-device progress, submitted round tags, and in-place multi-round agent feedback.
+- **Practice**: Renders single-file interactive Markdown worksheets (`road_to_B1/<lang>/worksheets/*.md`, default **5 × 10-item sheets** per lesson + standalone ShadowBox/free-writing sheets) with text boxes, radio choices, checkboxes, `?` flags, auto-saved cross-device progress, submitted round tags, optional spaced feedback hold (`graded_pending` / `feedback_release_at`), and in-place multi-round agent/AI feedback.
 - **Tracker**: Displays your live **Learnable Topic Tracker** (`road_to_B1/<lang>/tracker.json`, auto-exported by `sheet_tools.py`).
 
 Because browser mic recording and Google OAuth require **HTTPS**, complete these steps once:
