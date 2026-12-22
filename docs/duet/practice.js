@@ -530,8 +530,14 @@
     var saving = false;
     var savePromise = null;
     var submitting = false;
+    var reviewingFiles = {};
+    var openRequestSeq = 0;
     var answers = {};
     var unsure = {};
+
+    function isViewingWorksheet(fileId) {
+      return !!(fileId && formView && !formView.classList.contains("hidden") && activeSource && activeSource.fileId === fileId);
+    }
 
     function baseWorksheetId(docOrId) {
       var id = typeof docOrId === "string" ? docOrId : ((docOrId && docOrId.meta && docOrId.meta.id) || "worksheet");
@@ -646,6 +652,9 @@
         saveTimer = null;
       }
       if (saving) return false;
+      var doc = activeDoc;
+      var source = activeSource;
+      var fileId = source.fileId;
       saving = true;
       if (saveBtn) saveBtn.disabled = true;
       if (saveTopBtn) saveTopBtn.disabled = true;
@@ -653,27 +662,31 @@
       var doSave = (async function() {
         try {
           var nowIso = new Date().toISOString();
-          var mdOut = serializeWorksheetMarkdown(activeDoc, answers, unsure, "draft", nowIso);
+          var mdOut = serializeWorksheetMarkdown(doc, answers, unsure, "draft", nowIso);
           if (submitting) return false;
-          var res = await patchDriveWorksheet(activeSource.fileId, mdOut);
-          activeDoc.meta.updated_at = nowIso;
-          if (activeDoc.meta.status === "open" && c.done > 0) activeDoc.meta.status = "in_progress";
+          var res = await patchDriveWorksheet(fileId, mdOut);
+          doc.meta.updated_at = nowIso;
+          if (doc.meta.status === "open" && c.done > 0) doc.meta.status = "in_progress";
           if (res && res.modifiedTime) {
-            activeSource.modifiedTime = res.modifiedTime;
+            source.modifiedTime = res.modifiedTime;
             try {
-              localStorage.setItem(metaCacheKey(activeSource.fileId), JSON.stringify({
+              localStorage.setItem(metaCacheKey(fileId), JSON.stringify({
                 modifiedTime: res.modifiedTime,
-                meta: Object.assign({}, activeDoc.meta, { answered: c.done + "/" + c.total })
+                meta: Object.assign({}, doc.meta, { answered: c.done + "/" + c.total })
               }));
             } catch (_) {}
           }
           // Clear offline local buffer once Drive has the latest state!
-          clearLocalBuffer(activeDoc);
-          dirty = false;
-          setDraftStatus("Saved to Drive \u00b7 " + c.done + "/" + c.total + " \u2713 (" + formatClockNow() + ")");
+          clearLocalBuffer(doc);
+          if (activeDoc === doc && activeSource === source) {
+            dirty = false;
+            setDraftStatus("Saved to Drive \u00b7 " + c.done + "/" + c.total + " \u2713 (" + formatClockNow() + ")");
+          }
           return true;
         } catch (err) {
-          setDraftStatus("Offline buffer saved \u2014 Drive sync failed: " + err.message);
+          if (activeDoc === doc && activeSource === source) {
+            setDraftStatus("Offline buffer saved \u2014 Drive sync failed: " + err.message);
+          }
           return false;
         } finally {
           saving = false;
@@ -792,7 +805,12 @@
         formBadge.className = "badge-sm badge-new";
       }
 
-      if (reviewBtn) reviewBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode && canSyncDrive() && app.getGraderUrl && app.getGraderUrl()));
+      if (reviewBtn) {
+        var isReviewing = !!(activeSource && activeSource.fileId && reviewingFiles[activeSource.fileId]);
+        reviewBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode && canSyncDrive() && app.getGraderUrl && app.getGraderUrl()));
+        reviewBtn.disabled = isReviewing;
+        reviewBtn.textContent = isReviewing ? "Reviewing..." : "Review with AI";
+      }
       if (editBtn) editBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode));
       if (saveTopBtn) saveTopBtn.classList.toggle("hidden", !(hasFields && isEditingMode));
       if (actionRow) actionRow.classList.toggle("hidden", !(hasFields && isEditingMode));
@@ -809,6 +827,7 @@
     }
 
     function openWorksheet(mdText, sourceInfo) {
+      openRequestSeq += 1;
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
@@ -998,16 +1017,20 @@
       a.click();
     }
 
-    async function triggerAutoReview(fileId, round) {
+    async function triggerAutoReview(fileId, round, fileName) {
       var graderUrl = (app.getGraderUrl ? app.getGraderUrl() : "").replace(/\/+$/, "");
       if (!graderUrl || !fileId || !app.getAccessToken) return false;
-      submitErr.classList.add("hidden");
-      submitOk.textContent = "Submitted to Drive \u2713 \u2014 Reviewing Round " + round + " with Gemini AI (~5\u201315s)...";
-      submitOk.classList.remove("hidden");
-      setDraftStatus("Reviewing Round " + round + " with Gemini AI...");
-      if (reviewBtn) {
-        reviewBtn.disabled = true;
-        reviewBtn.textContent = "Reviewing...";
+      var targetName = fileName || (activeSource && activeSource.fileId === fileId && activeSource.name) || "";
+      reviewingFiles[fileId] = true;
+      if (isViewingWorksheet(fileId)) {
+        submitErr.classList.add("hidden");
+        submitOk.textContent = "Submitted to Drive \u2713 \u2014 Reviewing Round " + round + " with Gemini AI (~5\u201315s)...";
+        submitOk.classList.remove("hidden");
+        setDraftStatus("Reviewing Round " + round + " with Gemini AI...");
+        if (reviewBtn) {
+          reviewBtn.disabled = true;
+          reviewBtn.textContent = "Reviewing...";
+        }
       }
       try {
         var tok = await app.getAccessToken();
@@ -1032,30 +1055,37 @@
               meta: parseFrontmatter(updatedMd).meta
             }));
           } catch (_) {}
-          openWorksheet(updatedMd, {
-            isDemo: false,
-            fileId: fileId,
-            name: (activeSource && activeSource.name) || "",
-            modifiedTime: newMod
-          });
+          if (isViewingWorksheet(fileId)) {
+            openWorksheet(updatedMd, {
+              isDemo: false,
+              fileId: fileId,
+              name: targetName,
+              modifiedTime: newMod
+            });
+          }
         }
-        var msg = data.status === "done"
-          ? ("AI Review complete \u2713 \u2014 All " + (data.passed || 0) + " items passed!")
-          : data.status === "graded_pending" && data.feedback_release_at
-            ? ("AI Review complete \u2713 \u2014 Feedback unlocks at " + formatReleaseClock(data.feedback_release_at) + " for spaced Round " + (data.round || (round + 1)) + ".")
-            : ("AI Review complete \u2713 \u2014 " + (data.passed || 0) + " passed, " + (data.remaining || 0) + " ready for Round " + (data.round || (round + 1)) + ".");
-        if (data.tracker_updated) msg += " Tracker updated!";
-        submitOk.textContent = msg;
-        submitOk.classList.remove("hidden");
+        if (isViewingWorksheet(fileId)) {
+          var msg = data.status === "done"
+            ? ("AI Review complete \u2713 \u2014 All " + (data.passed || 0) + " items passed!")
+            : data.status === "graded_pending" && data.feedback_release_at
+              ? ("AI Review complete \u2713 \u2014 Feedback unlocks at " + formatReleaseClock(data.feedback_release_at) + " for spaced Round " + (data.round || (round + 1)) + ".")
+              : ("AI Review complete \u2713 \u2014 " + (data.passed || 0) + " passed, " + (data.remaining || 0) + " ready for Round " + (data.round || (round + 1)) + ".");
+          if (data.tracker_updated) msg += " Tracker updated!";
+          submitOk.textContent = msg;
+          submitOk.classList.remove("hidden");
+        }
         refreshWorksheets();
         if (app.refreshTracker) app.refreshTracker();
         return true;
       } catch (err) {
-        submitErr.textContent = "Saved to Drive \u2713 (Auto-review failed: " + err.message + " \u2014 tap 'Review with AI' to retry).";
-        submitErr.classList.remove("hidden");
+        if (isViewingWorksheet(fileId)) {
+          submitErr.textContent = "Saved to Drive \u2713 (Auto-review failed: " + err.message + " \u2014 tap 'Review with AI' to retry).";
+          submitErr.classList.remove("hidden");
+        }
         return false;
       } finally {
-        if (reviewBtn) {
+        delete reviewingFiles[fileId];
+        if (isViewingWorksheet(fileId) && reviewBtn) {
           reviewBtn.disabled = false;
           reviewBtn.textContent = "Review with AI";
         }
@@ -1066,8 +1096,11 @@
       if (!activeDoc) return;
       submitOk.classList.add("hidden");
       submitErr.classList.add("hidden");
-      var round = activeDoc.meta.round || 1;
-      var counts = countAnswered(activeDoc, answers);
+      var doc = activeDoc;
+      var source = activeSource;
+      var fileId = source && source.fileId;
+      var round = doc.meta.round || 1;
+      var counts = countAnswered(doc, answers);
 
       if (!forceDownload && counts.total > 0 && counts.done < counts.total) {
         var ok = window.confirm(
@@ -1078,10 +1111,10 @@
       }
 
       var nowIso = new Date().toISOString();
-      var mdOut = serializeWorksheetMarkdown(activeDoc, answers, unsure, "submit", nowIso);
-      var filename = (activeSource && activeSource.name) || (baseWorksheetId(activeDoc) + ".md");
+      var mdOut = serializeWorksheetMarkdown(doc, answers, unsure, "submit", nowIso);
+      var filename = (source && source.name) || (baseWorksheetId(doc) + ".md");
 
-      if (forceDownload || activeSource.isDemo || !app.isConnected() || !activeSource.fileId) {
+      if (forceDownload || source.isDemo || !app.isConnected() || !fileId) {
         downloadMd(filename, mdOut);
         submitOk.textContent = "Downloaded " + filename + " \u2713";
         submitOk.classList.remove("hidden");
@@ -1095,43 +1128,53 @@
       submitting = true;
       submitBtn.disabled = true;
       submitBtn.textContent = "Submitting...";
+      var submittedOk = false;
       try {
         if (savePromise) {
           try { await savePromise; } catch (_) {}
         }
-        var res = await patchDriveWorksheet(activeSource.fileId, mdOut);
-        activeDoc = parseWorksheetMarkdown(mdOut);
+        var res = await patchDriveWorksheet(fileId, mdOut);
+        var submittedDoc = parseWorksheetMarkdown(mdOut);
         if (res && res.modifiedTime) {
-          activeSource.modifiedTime = res.modifiedTime;
+          source.modifiedTime = res.modifiedTime;
           try {
-            localStorage.setItem(metaCacheKey(activeSource.fileId), JSON.stringify({
+            localStorage.setItem(metaCacheKey(fileId), JSON.stringify({
               modifiedTime: res.modifiedTime,
-              meta: activeDoc.meta
+              meta: submittedDoc.meta
             }));
           } catch (_) {}
         }
-        clearLocalBuffer(activeDoc);
-        dirty = false;
-        isEditingMode = false;
-        renderFormBody();
-        updateFormChrome();
-        updateProgress();
-        setDraftStatus("Submitted (" + counts.done + "/" + counts.total + ") \u2713");
-        var hasGrader = !!(app.getGraderUrl && app.getGraderUrl());
-        if (hasGrader) {
-          await triggerAutoReview(activeSource.fileId, round);
-        } else {
-          submitOk.textContent = "Updated road_to_B1/" + app.getLang() + "/worksheets/" + filename + " \u2713 \u2014 Ask your AI agent to review it!";
-          submitOk.classList.remove("hidden");
-          refreshWorksheets();
+        clearLocalBuffer(submittedDoc);
+        if (isViewingWorksheet(fileId)) {
+          activeDoc = submittedDoc;
+          dirty = false;
+          isEditingMode = false;
+          renderFormBody();
+          updateFormChrome();
+          updateProgress();
+          setDraftStatus("Submitted (" + counts.done + "/" + counts.total + ") \u2713");
         }
+        submittedOk = true;
       } catch (err) {
-        submitErr.textContent = "Submit failed (" + err.message + "). You can download the .md below.";
-        submitErr.classList.remove("hidden");
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Retry Submit Round " + round;
+        if (isViewingWorksheet(fileId)) {
+          submitErr.textContent = "Submit failed (" + err.message + "). You can download the .md below.";
+          submitErr.classList.remove("hidden");
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Retry Submit Round " + round;
+        }
       } finally {
         submitting = false;
+      }
+      if (!submittedOk) return;
+      var hasGrader = !!(app.getGraderUrl && app.getGraderUrl());
+      if (hasGrader) {
+        await triggerAutoReview(fileId, round, filename);
+      } else {
+        if (isViewingWorksheet(fileId)) {
+          submitOk.textContent = "Updated road_to_B1/" + app.getLang() + "/worksheets/" + filename + " \u2713 \u2014 Ask your AI agent to review it!";
+          submitOk.classList.remove("hidden");
+        }
+        refreshWorksheets();
       }
     }
 
@@ -1228,13 +1271,16 @@
           bEl.className = "badge-sm " + badgeClass;
           btn.querySelector(".drill-item-meta").textContent = subLabel;
           btn.addEventListener("click", async function() {
+            var reqId = ++openRequestSeq;
             statusEl.textContent = "Opening " + f.name + "...";
             try {
               var fResp = await app.driveFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(f.id) + "?alt=media");
               var txt = await fResp.text();
+              if (reqId !== openRequestSeq) return;
               openWorksheet(txt, { isDemo: false, fileId: f.id, name: f.name, modifiedTime: f.modifiedTime });
               statusEl.textContent = wsFiles.length + " worksheet(s) in road_to_B1/" + app.getLang() + "/worksheets/:";
             } catch (err) {
+              if (reqId !== openRequestSeq) return;
               statusEl.textContent = "Failed to open worksheet: " + err.message;
             }
           });
@@ -1279,7 +1325,7 @@
     if (reviewBtn) {
       reviewBtn.addEventListener("click", function() {
         if (!activeDoc || !activeSource || !activeSource.fileId) return;
-        triggerAutoReview(activeSource.fileId, activeDoc.meta.round || 1);
+        triggerAutoReview(activeSource.fileId, activeDoc.meta.round || 1, activeSource.name);
       });
     }
     if (editBtn) {
@@ -1293,6 +1339,11 @@
       });
     }
     backBtn.addEventListener("click", async function() {
+      openRequestSeq += 1;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
       if (dirty && canSyncDrive()) {
         await saveProgressToDrive(false);
       }

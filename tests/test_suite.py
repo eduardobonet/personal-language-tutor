@@ -655,6 +655,222 @@ class TestDuetWebPWA(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("PRACTICE + TRACKER OK", res.stdout)
 
+    def test_practice_background_review_does_not_clobber_active_sheet_in_node(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        practice_js = str((DOCS_DUET_DIR / "practice.js").resolve())
+        harness = f"""
+        const P = require({json.dumps(practice_js)});
+        function makeClassList(initial) {{
+          const s = new Set(initial || []);
+          return {{
+            add: (c) => s.add(c),
+            remove: (c) => s.delete(c),
+            contains: (c) => s.has(c),
+            toggle: (c, force) => {{
+              if (force === undefined) {{ if (s.has(c)) s.delete(c); else s.add(c); }}
+              else if (force) s.add(c);
+              else s.delete(c);
+            }}
+          }};
+        }}
+        function makeEl(tag, hidden) {{
+          const listeners = {{}};
+          const el = {{
+            tagName: (tag || "div").toUpperCase(),
+            className: "",
+            classList: makeClassList(hidden ? ["hidden"] : []),
+            textContent: "",
+            innerHTML: "",
+            value: "",
+            disabled: false,
+            style: {{}},
+            children: [],
+            appendChild(child) {{ this.children.push(child); return child; }},
+            addEventListener(ev, fn) {{ (listeners[ev] = listeners[ev] || []).push(fn); }},
+            dispatch(ev) {{ return Promise.all((listeners[ev] || []).map((fn) => fn({{ target: el }}))); }},
+            querySelector() {{ return makeEl("span"); }},
+            querySelectorAll() {{ return []; }}
+          }};
+          return el;
+        }}
+        const ids = {{
+          "practice-list-view": makeEl("div", false),
+          "practice-form-view": makeEl("div", true),
+          "practice-status": makeEl("div"),
+          "practice-list": makeEl("div"),
+          "practice-refresh-btn": makeEl("button"),
+          "practice-sample-btn": makeEl("button"),
+          "practice-back-btn": makeEl("button"),
+          "practice-review-btn": makeEl("button", true),
+          "practice-edit-btn": makeEl("button", true),
+          "practice-form-title": makeEl("h2"),
+          "practice-form-badge": makeEl("span"),
+          "practice-form-progress": makeEl("div"),
+          "practice-draft-status": makeEl("div"),
+          "practice-form-body": makeEl("div"),
+          "practice-save-top-btn": makeEl("button"),
+          "practice-save-btn": makeEl("button"),
+          "practice-action-row": makeEl("div"),
+          "practice-submit-btn": makeEl("button"),
+          "practice-download-btn": makeEl("button"),
+          "practice-submit-ok": makeEl("div", true),
+          "practice-submit-err": makeEl("div", true),
+          "practice-nav-badge": makeEl("span", true)
+        }};
+        const store = {{}};
+        global.localStorage = {{
+          getItem: (k) => (k in store ? store[k] : null),
+          setItem: (k, v) => {{ store[k] = String(v); }},
+          removeItem: (k) => {{ delete store[k]; }}
+        }};
+        global.document = {{
+          visibilityState: "visible",
+          getElementById: (id) => ids[id] || null,
+          createElement: (tag) => makeEl(tag),
+          addEventListener: () => {{}}
+        }};
+        global.window = {{ confirm: () => true, scrollTo: () => {{}} }};
+
+        const sheetAMd = "---\\nid: sheet_a\\ntitle: Sheet A\\nround: 1\\nstatus: open\\n---\\n1. Vraag A\\n[[input:q1]]\\n[[draft:q1]]\\nantwoord A\\n[[/draft]]\\n";
+        const sheetAGradedMd = "---\\nid: sheet_a\\ntitle: Sheet A\\nround: 2\\nstatus: feedback\\n---\\n1. Vraag A\\n> **Feedback (Ronde 1):** Probeer opnieuw.\\n[[input:q1]]\\n";
+        const sheetBMd = "---\\nid: sheet_b\\ntitle: Sheet B\\nround: 1\\nstatus: open\\n---\\n1. Vraag B\\n[[input:q1]]\\n";
+
+        let pendingResolvers = [];
+        let trackerRefreshes = 0;
+        let drivePatches = [];
+        global.fetch = (url) => {{
+          if (String(url).endsWith("/review")) {{
+            return new Promise((resolve) => {{ pendingResolvers.push(resolve); }});
+          }}
+          return Promise.resolve({{ ok: true, json: async () => ({{}}), text: async () => "" }});
+        }};
+        const app = {{
+          getLang: () => "nl",
+          isConnected: () => true,
+          getLangFolderId: async () => "lang-folder",
+          findFolder: async () => "ws-folder",
+          createFolder: async () => "ws-folder",
+          getGraderUrl: () => "https://grader.example",
+          getAccessToken: async () => "tok",
+          refreshTracker: () => {{ trackerRefreshes += 1; }},
+          onDriveReady: () => {{}},
+          driveFetch: async (url, opts) => {{
+            if (opts && opts.method === "PATCH") {{
+              drivePatches.push({{ url: String(url), body: opts.body }});
+              return {{ ok: true, json: async () => ({{ id: "ok", modifiedTime: "2026-12-22T15:00:00Z" }}) }};
+            }}
+            return {{ ok: true, json: async () => ({{ files: [] }}), text: async () => "" }};
+          }}
+        }};
+
+        (async () => {{
+          const ui = P.initPracticeUI(app);
+
+          // Case 1: Submit Sheet A, switch to Sheet B while Sheet A is being reviewed -> Sheet B must stay untouched!
+          ui.openWorksheet(sheetAMd, {{ isDemo: false, fileId: "file-a", name: "sheet_a.md", modifiedTime: "2026-12-22T14:00:00Z" }});
+          const submitPromise1 = ids["practice-submit-btn"].dispatch("click");
+          // Wait until /review fetch is in flight
+          while (pendingResolvers.length < 1) await new Promise((r) => setTimeout(r, 5));
+
+          // Navigate back and open Sheet B while Sheet A review is still pending
+          await ids["practice-back-btn"].dispatch("click");
+          ui.openWorksheet(sheetBMd, {{ isDemo: false, fileId: "file-b", name: "sheet_b.md", modifiedTime: "2026-12-22T14:05:00Z" }});
+          if (ids["practice-form-title"].textContent !== "Sheet B") throw new Error("Expected Sheet B open");
+
+          // Verify saving Sheet B works even while Sheet A's AI review is still running
+          const patchesBefore = drivePatches.length;
+          await ids["practice-save-btn"].dispatch("click");
+          if (drivePatches.length !== patchesBefore + 1 || !drivePatches[drivePatches.length - 1].url.includes("file-b")) {{
+            throw new Error("Expected Sheet B save to succeed while Sheet A review is in flight");
+          }}
+
+          // Now Sheet A's review finishes!
+          pendingResolvers.shift()({{
+            ok: true,
+            status: 200,
+            json: async () => ({{
+              ok: true,
+              status: "feedback",
+              round: 2,
+              passed: 0,
+              remaining: 1,
+              tracker_updated: true,
+              modified_time: "2026-12-22T15:01:00Z",
+              updated_markdown: sheetAGradedMd
+            }})
+          }});
+          await submitPromise1;
+          await new Promise((r) => setTimeout(r, 20));
+
+          if (ids["practice-form-title"].textContent !== "Sheet B") {{
+            throw new Error("Background review clobbered active Sheet B with: " + ids["practice-form-title"].textContent);
+          }}
+          if (!ids["practice-submit-ok"].classList.contains("hidden")) {{
+            throw new Error("Sheet A review banner leaked onto Sheet B!");
+          }}
+          const cachedA = JSON.parse(store["plt_ws_meta_nl_file-a"] || "{{}}");
+          if (!cachedA.meta || cachedA.meta.status !== "feedback") {{
+            throw new Error("Expected Sheet A metadata cache to be updated in background");
+          }}
+          if (trackerRefreshes < 1) throw new Error("Expected tracker refresh after background review");
+
+          // Case 2: Submit Sheet A, go back to list view -> resolving review must NOT yank user out of list view
+          ui.openWorksheet(sheetAMd, {{ isDemo: false, fileId: "file-a", name: "sheet_a.md", modifiedTime: "2026-12-22T14:00:00Z" }});
+          const submitPromise2 = ids["practice-submit-btn"].dispatch("click");
+          while (pendingResolvers.length < 1) await new Promise((r) => setTimeout(r, 5));
+          await ids["practice-back-btn"].dispatch("click");
+          pendingResolvers.shift()({{
+            ok: true,
+            status: 200,
+            json: async () => ({{
+              ok: true,
+              status: "feedback",
+              round: 2,
+              passed: 0,
+              remaining: 1,
+              modified_time: "2026-12-22T15:02:00Z",
+              updated_markdown: sheetAGradedMd
+            }})
+          }});
+          await submitPromise2;
+          await new Promise((r) => setTimeout(r, 20));
+          if (!ids["practice-form-view"].classList.contains("hidden") || ids["practice-list-view"].classList.contains("hidden")) {{
+            throw new Error("Background review yanked user out of list view!");
+          }}
+
+          // Case 3: Stay on Sheet A while review finishes -> SHOULD update view and show banner
+          ui.openWorksheet(sheetAMd, {{ isDemo: false, fileId: "file-a", name: "sheet_a.md", modifiedTime: "2026-12-22T14:00:00Z" }});
+          const submitPromise3 = ids["practice-submit-btn"].dispatch("click");
+          while (pendingResolvers.length < 1) await new Promise((r) => setTimeout(r, 5));
+          pendingResolvers.shift()({{
+            ok: true,
+            status: 200,
+            json: async () => ({{
+              ok: true,
+              status: "feedback",
+              round: 2,
+              passed: 0,
+              remaining: 1,
+              modified_time: "2026-12-22T15:03:00Z",
+              updated_markdown: sheetAGradedMd
+            }})
+          }});
+          await submitPromise3;
+          await new Promise((r) => setTimeout(r, 20));
+          if (ids["practice-form-title"].textContent !== "Sheet A" || ids["practice-form-badge"].textContent !== "Round 2 · Feedback") {{
+            throw new Error("Expected active Sheet A to update with Round 2 feedback, got: " + ids["practice-form-badge"].textContent);
+          }}
+          if (ids["practice-submit-ok"].classList.contains("hidden")) {{
+            throw new Error("Expected review completion banner when still viewing Sheet A");
+          }}
+          console.log("BACKGROUND REVIEW GUARD OK");
+        }})().catch((e) => {{ console.error(e); process.exit(1); }});
+        """
+        res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("BACKGROUND REVIEW GUARD OK", res.stdout)
+
     def test_silent_wav_header_and_b64_decoder_in_node(self) -> None:
         if not shutil.which("node"):
             self.skipTest("node not available")

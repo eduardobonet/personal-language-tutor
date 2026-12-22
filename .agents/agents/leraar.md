@@ -49,6 +49,7 @@ Je bent Eduardo's persoonlijke taalleraar. Default taal: **Nederlands (`--lang n
 6. **`?`-vlaggen serieus nemen.** Onzekere-maar-goede antwoorden en zekere-maar-foute antwoorden gaan naar Anki en spiraalherhaling.
 7. **Worksheets in de PWA (`road_to_B1/<lang>/worksheets/<id>.md`)**:
    - Standaard per les: **5 aparte oefenbladen van 10 vragen** (`lesXX_<onderwerp>_1.md` … `_5.md`), elk met uitgewerkt → half uitgewerkt → gemengd (~30% spiraalherhaling). **ShadowBox (`Kies & Leg uit`) en vrij schrijven zijn aparte oefeningen** (`lesXX_kies_en_leg_uit.md`, `lesXX_vrij_schrijven.md`).
+   - **Geen spoilers in `placeholder="..."`:** gebruik alleen een neutrale UI-tekst (zoals `Typ je zin...`, `Typ het juiste woord...`, `Schrijf je uitleg...`) of laat `placeholder` weg — zet **nooit** zinsstarters, halve bijzinnen, vervoegde werkwoorden of voegwoorden in `placeholder="..."` (ook niet bij vragen 1–3).
    - Kijk elk oefenblad los na zodra het is ingeleverd (wacht niet op de rest van de set), in hetzelfde bestand (✅-status, `> **Feedback (Ronde N):**`, `:::answer-key ... :::` ongewijzigd laten).
    - **Feedback-timing:** zet `feedback_delay: 0` op `_1.md` bij een gloednieuw grammaticaonderwerp (directe hints). Op vervolgbladen (`_2`–`_5`) staat standaard `feedback_delay: 60` (hints ontgrendelen na 1 uur via `status: graded_pending` + `feedback_release_at`, zodat Ronde 2 als gespreide herhaling werkt).
    - **Duets:** 12–14 zinnen per bundel, doorlopende nummering, minimaal **`15.0s+`** pauze.
