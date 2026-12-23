@@ -662,7 +662,7 @@
             <div class="filter-bar" id="filter-bar">
               <button type="button" class="filter-chip active" data-filter="all">All</button>
               <button type="button" class="filter-chip" data-filter="new">New</button>
-              <button type="button" class="filter-chip" data-filter="due">Due</button>
+              <button type="button" class="filter-chip" data-filter="due">Review</button>
               <button type="button" class="filter-chip" data-filter="done">Done</button>
               <button type="button" class="filter-chip" id="random-drill-btn" style="margin-left:auto;">&#127922; Random</button>
             </div>
@@ -1370,7 +1370,7 @@
       if (!doneCount) return { state: "new", daysAgo: null, badgeText: "NEW", badgeClass: "badge-new" };
       var days = lastMs ? Math.max(0, Math.floor((Date.now() - lastMs) / 86400000)) : 0;
       if (days >= DUE_DAYS) {
-        return { state: "due", daysAgo: days, badgeText: "DUE \u00b7 " + days + "d", badgeClass: "badge-due" };
+        return { state: "due", daysAgo: days, badgeText: "REVIEW \u00b7 " + days + "d", badgeClass: "badge-due" };
       }
       var ageLabel = days === 0 ? "today" : (days + "d ago");
       return { state: "done", daysAgo: days, badgeText: "DONE " + doneCount + "\u00d7 \u00b7 " + ageLabel, badgeClass: "badge-done" };
@@ -1389,7 +1389,7 @@
       });
       var target = sortedByOldest[0];
       var reason = target.status.state === "due"
-        ? "Recommended Review \u2014 Due (" + target.status.daysAgo + "d ago)"
+        ? "Recommended Review \u2014 " + target.status.daysAgo + "d ago"
         : "Recommended Review \u2014 Least Recent";
       return { drill: target, reason: reason };
     }
@@ -1397,9 +1397,10 @@
     function renderDrillBrowser() {
       var counts = { all: allDrills.length, new: 0, due: 0, done: 0 };
       allDrills.forEach(function(d) { counts[d.status.state] = (counts[d.status.state] || 0) + 1; });
+      var filterLabels = { all: "All", new: "New", due: "Review", done: "Done" };
       Array.prototype.forEach.call(filterBar.querySelectorAll("[data-filter]"), function(btn) {
         var f = btn.getAttribute("data-filter");
-        var label = f.charAt(0).toUpperCase() + f.slice(1);
+        var label = filterLabels[f] || (f.charAt(0).toUpperCase() + f.slice(1));
         btn.textContent = label + " (" + (counts[f] || 0) + ")";
         btn.classList.toggle("active", f === activeFilter);
       });
