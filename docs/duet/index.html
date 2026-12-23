@@ -1436,7 +1436,7 @@
         empty.textContent = "No drills match this filter.";
         driveDrillsEl.appendChild(empty);
       } else {
-        visible.forEach(function(d) {
+        function appendDrillButton(d) {
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "drill-item" + (d.fileId === selectedDriveFileId ? " selected" : "");
@@ -1450,7 +1450,33 @@
             loadDrillFromDrive(d.fileId, d.filename);
           });
           driveDrillsEl.appendChild(btn);
-        });
+        }
+
+        if (activeFilter === "all") {
+          var groups = [
+            { key: "new", label: "New", items: [] },
+            { key: "due", label: "Up for Review", items: [] },
+            { key: "done", label: "Done", items: [] }
+          ];
+          var groupByKey = { new: groups[0], due: groups[1], done: groups[2] };
+          visible.forEach(function(d) {
+            (groupByKey[d.status.state] || groups[0]).items.push(d);
+          });
+          var nonEmpty = groups.filter(function(g) { return g.items.length > 0; });
+          nonEmpty.forEach(function(g, gIdx) {
+            if (nonEmpty.length > 1) {
+              var hdr = document.createElement("div");
+              hdr.className = "note-text";
+              hdr.style.cssText = "font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;" +
+                (gIdx > 0 ? "margin:12px 0 4px;padding-top:8px;border-top:1px solid var(--border);" : "margin:4px 0;");
+              hdr.textContent = g.label + " (" + g.items.length + ")";
+              driveDrillsEl.appendChild(hdr);
+            }
+            g.items.forEach(appendDrillButton);
+          });
+        } else {
+          visible.forEach(appendDrillButton);
+        }
       }
       drillBrowser.classList.remove("hidden");
     }
