@@ -478,6 +478,17 @@
     return serializeWorksheetMarkdown(parsedDoc, answersMap, unsureMap, "submit", nowIso);
   }
 
+  function sortWorksheets(entries, nowMs) {
+    return (entries || []).slice().sort(function(a, b) {
+      var aDone = effectiveWorksheetStatus(a && a.meta, nowMs) === "done" ? 1 : 0;
+      var bDone = effectiveWorksheetStatus(b && b.meta, nowMs) === "done" ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      var aMod = a && a.file && a.file.modifiedTime ? Date.parse(a.file.modifiedTime) : 0;
+      var bMod = b && b.file && b.file.modifiedTime ? Date.parse(b.file.modifiedTime) : 0;
+      return (isNaN(bMod) ? 0 : bMod) - (isNaN(aMod) ? 0 : aMod);
+    });
+  }
+
   /* Decide whether an offline localStorage buffer should override the Drive file.
    * Drive is ALWAYS the single source of truth:
    *  - If Drive status is "submitted" or "done", never apply stale local edits.
@@ -1223,14 +1234,34 @@
 
         // Load live frontmatter metadata in parallel (cached by fileId + modifiedTime)
         var metas = await Promise.all(wsFiles.map(loadFileMeta));
+        var entries = sortWorksheets(wsFiles.map(function(f, idx) {
+          return { file: f, meta: metas[idx] || {} };
+        }));
+        var incompleteCount = 0;
+        var completedCount = 0;
+        entries.forEach(function(e) {
+          if (effectiveWorksheetStatus(e.meta) === "done") completedCount += 1;
+          else incompleteCount += 1;
+        });
+        var renderedCompletedHeader = false;
 
-        wsFiles.forEach(function(f, idx) {
-          var meta = metas[idx] || {};
+        entries.forEach(function(entry) {
+          var f = entry.file;
+          var meta = entry.meta || {};
           var st = effectiveWorksheetStatus(meta);
           var round = parseInt(meta.round || 1, 10) || 1;
           var ans = meta.answered || "";
           var title = meta.title || f.name.replace(/\.md$/i, "").replace(/_/g, " ");
           var modDate = f.modifiedTime ? f.modifiedTime.slice(0, 10) : "";
+
+          if (st === "done" && incompleteCount > 0 && !renderedCompletedHeader) {
+            renderedCompletedHeader = true;
+            var hdr = document.createElement("div");
+            hdr.className = "note-text";
+            hdr.style.cssText = "font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin:12px 0 4px;padding-top:8px;border-top:1px solid var(--border);";
+            hdr.textContent = "Completed (" + completedCount + ")";
+            listEl.appendChild(hdr);
+          }
 
           var badgeText = "NEW";
           var badgeClass = "badge-new";
@@ -1376,6 +1407,7 @@
     serializeWorksheetMarkdown: serializeWorksheetMarkdown,
     buildSubmissionMarkdown: buildSubmissionMarkdown,
     shouldUseLocalOfflineDraft: shouldUseLocalOfflineDraft,
+    sortWorksheets: sortWorksheets,
     initPracticeUI: initPracticeUI
   };
 });

@@ -614,6 +614,17 @@ class TestDuetWebPWA(unittest.TestCase):
         if (P.effectiveWorksheetStatus(pendingMeta, Date.parse("2026-12-21T13:00:00Z")) !== "feedback") {{
           throw new Error("Effective status should transition to feedback once unlocked");
         }}
+        // Test worksheet list sorting: incomplete first (modifiedTime desc), then completed (modifiedTime desc)
+        const sortedWs = P.sortWorksheets([
+          {{ file: {{ id: "d1", modifiedTime: "2026-12-24T00:10:00Z" }}, meta: {{ status: "done" }} }},
+          {{ file: {{ id: "o1", modifiedTime: "2026-12-20T10:00:00Z" }}, meta: {{ status: "open" }} }},
+          {{ file: {{ id: "f1", modifiedTime: "2026-12-23T12:00:00Z" }}, meta: {{ status: "feedback" }} }},
+          {{ file: {{ id: "d2", modifiedTime: "2026-12-22T09:00:00Z" }}, meta: {{ status: "done" }} }}
+        ]);
+        const sortedIds = sortedWs.map((x) => x.file.id).join(",");
+        if (sortedIds !== "f1,o1,d1,d2") {{
+          throw new Error("Expected incomplete worksheets before completed, got: " + sortedIds);
+        }}
         if (T.parseSpokenPct("9/16 (56%)") !== 56) throw new Error("Bad parseSpokenPct");
         if (T.formatPctVal(0.876) !== 88) throw new Error("Bad formatPctVal");
         const mockTracker = {{
