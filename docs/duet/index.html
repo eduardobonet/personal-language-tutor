@@ -1150,25 +1150,6 @@
       } catch (_) {}
     }
 
-    function waitForGis(timeoutMs) {
-      return new Promise(function(resolve) {
-        if (window.google && google.accounts && google.accounts.oauth2) {
-          resolve(true);
-          return;
-        }
-        var deadline = Date.now() + (timeoutMs || 5000);
-        var iv = setInterval(function() {
-          if (window.google && google.accounts && google.accounts.oauth2) {
-            clearInterval(iv);
-            resolve(true);
-          } else if (Date.now() >= deadline) {
-            clearInterval(iv);
-            resolve(false);
-          }
-        }, 150);
-      });
-    }
-
     function finishPendingAuth(err, tok) {
       if (pendingAuthTimer) {
         clearTimeout(pendingAuthTimer);
@@ -1194,12 +1175,7 @@
         return Promise.resolve(accessToken);
       }
       if (pendingAuthPromise) {
-        if (!interactive || pendingAuthInteractive) {
-          return pendingAuthPromise;
-        }
-        return pendingAuthPromise.catch(function() {
-          return ensureToken(true);
-        });
+        return pendingAuthPromise;
       }
       if (!googleClientId) {
         if (interactive) driveConfigBox.classList.remove("hidden");
@@ -1225,7 +1201,10 @@
               }
             },
             error_callback: function(errObj) {
-              var msg = (errObj && (errObj.message || errObj.type)) || "Sign-in cancelled";
+              driveConnectBtn.classList.remove("hidden");
+              var msg = (errObj && errObj.type === "popup_failed_to_open")
+                ? "Pop-up blocked — tap 'Sign in to Drive' to reconnect."
+                : ((errObj && (errObj.message || errObj.type)) || "Sign-in cancelled");
               finishPendingAuth(new Error(msg));
             }
           };
@@ -1234,11 +1213,6 @@
         }
         pendingAuthResolve = resolve;
         pendingAuthReject = reject;
-        if (!interactive) {
-          pendingAuthTimer = setTimeout(function() {
-            finishPendingAuth(new Error("Silent sign-in timed out"));
-          }, 12000);
-        }
         var reqOpts = { prompt: interactive ? "" : "none" };
         if (savedEmail) reqOpts.hint = savedEmail;
         try {
@@ -1250,32 +1224,15 @@
       return pendingAuthPromise;
     }
 
-    async function getValidToken(allowInteractive) {
-      if (accessToken && Date.now() < tokenExpiryMs - 60000) {
-        return accessToken;
-      }
-      if (savedEmail && window.google && google.accounts && google.accounts.oauth2) {
-        try {
-          return await ensureToken(false);
-        } catch (_) {
-          // Silent refresh failed (e.g. blocked third-party cookie); fall back below if interactive allowed
-        }
-      }
-      if (!allowInteractive) {
-        throw new Error("Drive session expired — tap 'Sign in to Drive' to reconnect.");
-      }
-      driveConnectBtn.classList.remove("hidden");
-      return ensureToken(true);
-    }
-
     async function driveFetch(url, opts) {
-      var tok = await getValidToken(true);
+      var tok = await ensureToken(true);
       var merged = Object.assign({}, opts || {});
       merged.headers = Object.assign({}, (opts && opts.headers) || {}, { Authorization: "Bearer " + tok });
       var resp = await fetch(url, merged);
       if (resp.status === 401) {
         clearToken();
-        tok = await getValidToken(true);
+        driveConnectBtn.classList.remove("hidden");
+        tok = await ensureToken(true);
         merged.headers.Authorization = "Bearer " + tok;
         resp = await fetch(url, merged);
       }
@@ -1756,7 +1713,7 @@
     window.TutorApp = {
       getLang: function() { return currentLang; },
       isConnected: function() { return !!(accessToken && Date.now() < tokenExpiryMs - 30000); },
-      getAccessToken: function() { return getValidToken(true); },
+      getAccessToken: function() { return ensureToken(true); },
       getGraderUrl: getGraderUrl,
       refreshTracker: function() { if (trackerCtrl && trackerCtrl.refresh) trackerCtrl.refresh(); },
       driveFetch: driveFetch,
@@ -1784,27 +1741,8 @@
       setActiveTab(initialTab && tabPanels[initialTab] ? initialTab : "practice");
       if (googleClientId && accessToken && Date.now() < tokenExpiryMs - 60000) {
         connectDrive(false);
-      } else if (googleClientId && savedEmail) {
-        waitForGis(5000).then(function(ready) {
-          if (ready && !accessToken) connectDrive(false, { silent: true });
-        });
       }
     }
-
-    document.addEventListener("visibilitychange", function() {
-      if (document.visibilityState !== "visible") return;
-      if (!googleClientId || !savedEmail) return;
-      if (Date.now() < tokenExpiryMs - 300000) return;
-      var wasConnected = !!(accessToken && Date.now() < tokenExpiryMs - 30000);
-      waitForGis(3000).then(function(ready) {
-        if (!ready) return;
-        if (wasConnected) {
-          ensureToken(false).catch(function() {});
-        } else {
-          connectDrive(false, { silent: true });
-        }
-      });
-    });
 
     function applyLoadedBundle(parsed, sourceName) {
       if (!parsed || !Array.isArray(parsed.items) || !parsed.items.length) {
