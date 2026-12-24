@@ -499,6 +499,11 @@
     .tk-fill.pct-none { background: var(--border-strong); }
     code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
     .duet-split { display: flex; flex-direction: column; gap: 14px; }
+    .duet-mobile-back { display: inline-flex; margin-bottom: 10px; }
+    @media (max-width: 859px) {
+      #setup-panel:not(.duet-detail-open) .duet-right-col { display: none; }
+      #setup-panel.duet-detail-open #drive-section { display: none; }
+    }
     .ws-list-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
     .ws-action-row { display: flex; flex-direction: column; gap: 8px; }
     @media (min-width: 600px) {
@@ -520,6 +525,7 @@
         border-left: 1px solid var(--border);
         padding-left: 20px;
       }
+      .duet-mobile-back { display: none; }
       .drill-list { max-height: 410px; }
       #play-panel, #done-panel { max-width: 680px; width: 100%; margin: 0 auto; }
       #practice-form-view { max-width: 840px; width: 100%; margin: 0 auto; }
@@ -685,6 +691,7 @@
         </div>
 
         <div class="duet-right-col">
+          <button id="duet-back-btn" class="btn btn-sm duet-mobile-back" type="button">&larr; Back to Drills</button>
           <div id="drill-empty-hint" class="sub" style="padding: 12px 0;">
             Select a drill (or load the 3-item sample) to configure pace and start your hands-free session.
           </div>
@@ -934,6 +941,7 @@
     var driveHeading = document.getElementById("drive-heading");
     var drivePill = document.getElementById("drive-pill");
     var drillEmptyHint = document.getElementById("drill-empty-hint");
+    var duetBackBtn = document.getElementById("duet-back-btn");
     var driveConfigBtn = document.getElementById("drive-config-btn");
     var driveConfigBox = document.getElementById("drive-config-box");
     var clientIdInput = document.getElementById("client-id-input");
@@ -1370,7 +1378,7 @@
         recTitle.textContent = rec.drill.title;
         recMeta.textContent = rec.drill.subtitle;
         recCard.onclick = function() {
-          loadDrillFromDrive(rec.drill.fileId, rec.drill.filename);
+          loadDrillFromDrive(rec.drill.fileId, rec.drill.filename, true);
         };
         recCard.style.cursor = "pointer";
         recCard.classList.remove("hidden");
@@ -1404,7 +1412,7 @@
           bEl.className = "badge-sm " + d.status.badgeClass;
           btn.querySelector(".drill-item-meta").textContent = d.subtitle;
           btn.addEventListener("click", function() {
-            loadDrillFromDrive(d.fileId, d.filename);
+            loadDrillFromDrive(d.fileId, d.filename, true);
           });
           driveDrillsEl.appendChild(btn);
         }
@@ -1450,7 +1458,7 @@
       var pool = allDrills.filter(function(d) { return d.status.state !== "done"; });
       if (!pool.length) pool = allDrills;
       var pick = pool[Math.floor(Math.random() * pool.length)];
-      loadDrillFromDrive(pick.fileId, pick.filename);
+      loadDrillFromDrive(pick.fileId, pick.filename, true);
     });
 
     async function getLangFolderId() {
@@ -1560,18 +1568,18 @@
 
       if (!bundle) {
         var rec = pickRecommendedDrill(allDrills);
-        if (rec) loadDrillFromDrive(rec.drill.fileId, rec.drill.filename);
+        if (rec) loadDrillFromDrive(rec.drill.fileId, rec.drill.filename, false);
       }
     }
 
-    async function loadDrillFromDrive(fileId, fileName) {
+    async function loadDrillFromDrive(fileId, fileName, openDetail) {
       try {
         selectedDriveFileId = fileId;
         renderDrillBrowser();
         driveStatus.textContent = "Downloading " + fileName + "...";
         var resp = await driveFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media");
         var parsed = await resp.json();
-        applyLoadedBundle(parsed, fileName);
+        applyLoadedBundle(parsed, fileName, openDetail !== false);
         driveStatus.textContent = "Ready: " + (parsed.title || fileName);
       } catch (err) {
         driveStatus.textContent = "Error loading drill: " + err.message;
@@ -1744,7 +1752,7 @@
       }
     }
 
-    function applyLoadedBundle(parsed, sourceName) {
+    function applyLoadedBundle(parsed, sourceName, openDetail) {
       if (!parsed || !Array.isArray(parsed.items) || !parsed.items.length) {
         alert("Invalid .duet.json file (missing items).");
         return;
@@ -1760,6 +1768,17 @@
       drillInfo.classList.remove("hidden");
       if (drillEmptyHint) drillEmptyHint.classList.add("hidden");
       updateStartLabel();
+      if (openDetail !== false) {
+        setupPanel.classList.add("duet-detail-open");
+        window.scrollTo(0, 0);
+      }
+    }
+
+    if (duetBackBtn) {
+      duetBackBtn.addEventListener("click", function() {
+        setupPanel.classList.remove("duet-detail-open");
+        window.scrollTo(0, 0);
+      });
     }
 
     fileInput.addEventListener("change", function(e) {
@@ -2556,7 +2575,9 @@
 
     restartBtn.addEventListener("click", function() {
       donePanel.classList.add("hidden");
+      setupPanel.classList.remove("duet-detail-open");
       setupPanel.classList.remove("hidden");
+      window.scrollTo(0, 0);
     });
   })();
   </script>

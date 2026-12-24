@@ -1,4 +1,4 @@
-const CACHE = "language-duet-v24";
+const CACHE = "language-duet-v25";
 const ASSETS = [
   "./",
   "./index.html",
