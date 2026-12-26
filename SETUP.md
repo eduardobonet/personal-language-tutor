@@ -87,7 +87,7 @@ python3 scripts/tutor_tts.py --list-voices
 *(Offline fallback to macOS `say` works automatically if `.venv/bin/edge-tts` is absent or offline.)*
 
 ### C. Hands-Free Spoken Duet PWA (GitHub Pages + Google Drive OAuth)
-`docs/duet/index.html` is a static, zero-backend PWA that reads `.duet.json` drills from `road_to_B1/<lang>/audio/drills/` and uploads recorded `.webm` sessions to `road_to_B1/<lang>/audio/inbox/`.
+`docs/duet/index.html` is a static, zero-backend PWA that reads `.duet.json` drills from `road_to_B1/<lang>/audio/drills/` and uploads recorded audio sessions (`.m4a`/`.ogg`/`.webm`) to `road_to_B1/<lang>/audio/inbox/`.
 
 1. **Enable GitHub Pages** in the user's new repository (`Settings → Pages → Build and deployment`; note GitHub Free requires a public repo for GitHub Pages):
    - Source: `Deploy from a branch` · Branch: `main` · Folder: `/docs` → **Save**.

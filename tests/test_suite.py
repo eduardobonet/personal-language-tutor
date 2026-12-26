@@ -1197,5 +1197,85 @@ class TestLiveWorkspaceDataIntegrity(unittest.TestCase):
                 self.assertGreater(len(base64.b64decode(t_b64)), 1000)
 
 
+    def test_webm_opus_to_ogg_remuxer_and_cli(self) -> None:
+        # Build a minimal valid WebM (EBML + Segment + Tracks[A_OPUS] + Cluster[3 SimpleBlocks])
+        def vint_size(n: int) -> bytes:
+            assert n < 0x7F
+            return bytes([0x80 | n])
+
+        def elem(eid: bytes, body: bytes) -> bytes:
+            return eid + vint_size(len(body)) + body
+
+        opus_head = b"OpusHead" + struct.pack("<BBHIhB", 1, 2, 312, 48000, 0, 0)
+        track_entry = elem(b"\xae", elem(b"\xd7", b"\x01") + elem(b"\x86", b"A_OPUS") + elem(b"\x63\xa2", opus_head))
+        tracks = elem(b"\x16\x54\xae\x6b", track_entry)
+        # 20ms CELT/SILK Opus packet: TOC byte 0xF8 (cfg=31 -> 960 samples @ 48kHz, c=0 -> 1 frame)
+        pkt = bytes([0xF8, 0x11, 0x22, 0x33])
+        blocks = b"".join(
+            elem(b"\xa3", b"\x81" + struct.pack(">hB", i * 20, 0x80) + pkt)
+            for i in range(5)
+        )
+        cluster = b"\x1f\x43\xb6\x75\x01\xff\xff\xff\xff\xff\xff\xff" + elem(b"\xe7", b"\x00") + blocks
+        ebml = elem(b"\x1a\x45\xdf\xa3", elem(b"\x42\x82", b"webm"))
+        segment = b"\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff" + tracks + cluster
+
+        with tempfile.TemporaryDirectory() as td:
+            webm_path = Path(td) / "Duet_99_2026-12-26_1200.webm"
+            webm_path.write_bytes(ebml + segment)
+            info = duet_drill.webm_opus_to_ogg(webm_path)
+            ogg_path = Path(info["output"])
+            self.assertTrue(ogg_path.is_file())
+            self.assertEqual(info["packets"], 5)
+            # 5 * 960 = 4800 samples - 312 pre-skip = 4488 / 48000 = 0.0935s -> 94 ms
+            self.assertEqual(info["duration_ms"], 94)
+            self.assertEqual(duet_drill._ogg_duration_ms(ogg_path), 94)
+            raw_ogg = ogg_path.read_bytes()
+            self.assertTrue(raw_ogg.startswith(b"OggS"))
+            self.assertIn(b"OpusHead", raw_ogg)
+            self.assertIn(b"OpusTags", raw_ogg)
+
+            # CLI prepare-audio should report [cached] on second run and [converted] on --force
+            r1 = subprocess.run(
+                [sys.executable, str(ROOT_DIR / "scripts" / "duet_drill.py"), "prepare-audio", str(webm_path)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn("[cached]", r1.stdout)
+            r2 = subprocess.run(
+                [sys.executable, str(ROOT_DIR / "scripts" / "duet_drill.py"), "prepare-audio", "--force", str(webm_path)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn("[converted]", r2.stdout)
+
+    def test_pwa_inbox_history_dedupes_webm_and_ogg_pairs(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        html = (DOCS_DUET_DIR / "index.html").read_text(encoding="utf-8")
+        inline_js = re.findall(r"<script>(.*?)</script>", html, re.S)[0]
+        fn_hist = re.search(r"function parseInboxHistory\(inboxFiles\) \{.*?\n    \}", inline_js, re.S).group(0)
+        fn_mime = re.search(r"function pickMimeType\(\) \{.*?\n    \}", inline_js, re.S).group(0)
+        harness = f"""
+        {fn_hist}
+        {fn_mime}
+        const hist = parseInboxHistory([
+          {{ name: "Duet_8_2026-12-24_1447.webm", modifiedTime: "2026-12-24T14:47:00Z" }},
+          {{ name: "Duet_8_2026-12-24_1447.ogg", modifiedTime: "2026-12-26T19:00:00Z" }},
+          {{ name: "Duet_9_2026-12-24_1452.m4a", modifiedTime: "2026-12-24T14:52:00Z" }}
+        ]);
+        if (!hist.duet_8 || hist.duet_8.count !== 1) throw new Error("Expected duet_8 count=1, got " + JSON.stringify(hist.duet_8));
+        if (!hist.duet_9 || hist.duet_9.count !== 1) throw new Error("Expected duet_9 count=1, got " + JSON.stringify(hist.duet_9));
+        globalThis.MediaRecorder = {{ isTypeSupported: (t) => t === "audio/mp4" || t === "audio/webm;codecs=opus" }};
+        const chosen = pickMimeType();
+        if (chosen !== "audio/mp4") throw new Error("Expected audio/mp4 preferred over webm, got " + chosen);
+        console.log("INBOX DEDUP + MIME OK");
+        """
+        res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("INBOX DEDUP + MIME OK", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

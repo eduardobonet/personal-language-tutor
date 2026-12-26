@@ -25,6 +25,7 @@ import datetime as dt
 import http.server
 import json
 import math
+import os
 import re
 import shutil
 import struct
@@ -109,6 +110,11 @@ def get_lang_profile(lang: str) -> dict[str, str]:
 def drills_dir_for_lang(lang: str) -> Path:
     key = (lang or DEFAULT_LANG).strip().lower()
     return ROOT_DIR / "road_to_B1" / key / "audio" / "drills"
+
+
+def inbox_dir_for_lang(lang: str) -> Path:
+    key = (lang or DEFAULT_LANG).strip().lower()
+    return ROOT_DIR / "road_to_B1" / key / "audio" / "inbox"
 
 
 def find_edge_tts_bin() -> str | None:
@@ -488,6 +494,408 @@ def cmd_catalog(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Pure-stdlib WebM-Opus -> Ogg-Opus remuxer (lossless, zero ffmpeg dependency)
+# ---------------------------------------------------------------------------
+
+_OGG_CRC_TABLE: list[int] = []
+for _i in range(256):
+    _r = _i << 24
+    for _ in range(8):
+        _r = ((_r << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if (_r & 0x80000000) else ((_r << 1) & 0xFFFFFFFF)
+    _OGG_CRC_TABLE.append(_r)
+
+_EBML_TOP_IDS = frozenset({
+    0x1A45DFA3,  # EBML
+    0x18538067,  # Segment
+    0x114D9B74,  # SeekHead
+    0x1549A966,  # Info
+    0x1654AE6B,  # Tracks
+    0x1F43B675,  # Cluster
+    0x1C53BB6B,  # Cues
+    0x1941A469,  # Attachments
+    0x1043A770,  # Chapters
+    0x1254C367,  # Tags
+})
+
+
+def _ogg_crc(data: bytes | bytearray) -> int:
+    crc = 0
+    for b in data:
+        crc = ((crc << 8) ^ _OGG_CRC_TABLE[((crc >> 24) ^ b) & 0xFF]) & 0xFFFFFFFF
+    return crc
+
+
+def _ogg_page(serial: int, seq: int, granule: int, header_type: int, segments: list[int], payload: bytes) -> bytes:
+    header = bytearray(
+        struct.pack(
+            "<4sBBQIIIB",
+            b"OggS",
+            0,
+            header_type,
+            granule & 0xFFFFFFFFFFFFFFFF,
+            serial & 0xFFFFFFFF,
+            seq & 0xFFFFFFFF,
+            0,
+            len(segments),
+        )
+    )
+    header.extend(segments)
+    page = header + payload
+    crc = _ogg_crc(page)
+    struct.pack_into("<I", page, 22, crc)
+    return bytes(page)
+
+
+def _read_vint(buf: memoryview, pos: int, keep_marker: bool) -> tuple[int, int, bool]:
+    """Read an EBML VINT. Returns (value, new_pos, is_unknown_size)."""
+    if pos >= len(buf):
+        raise ValueError("Unexpected EOF reading EBML VINT")
+    first = buf[pos]
+    if first == 0:
+        raise ValueError(f"Invalid EBML VINT leading zero at offset {pos}")
+    mask = 0x80
+    length = 1
+    while length <= 8 and not (first & mask):
+        mask >>= 1
+        length += 1
+    if pos + length > len(buf):
+        raise ValueError("Truncated EBML VINT")
+    val = first if keep_marker else (first & ~mask)
+    for i in range(1, length):
+        val = (val << 8) | buf[pos + i]
+    unknown = (not keep_marker) and (val == (1 << (7 * length)) - 1)
+    return val, pos + length, unknown
+
+
+def _opus_packet_samples(pkt: bytes) -> int:
+    """Return duration of one Opus packet in 48 kHz samples (RFC 6716 §3.1)."""
+    if not pkt:
+        return 0
+    toc = pkt[0]
+    cfg = (toc >> 3) & 0x1F
+    if cfg < 12:
+        frame_samples = (480, 960, 1920, 2880)[cfg & 3]
+    elif cfg < 16:
+        frame_samples = (480, 960)[cfg & 1]
+    else:
+        frame_samples = (120, 240, 480, 960)[cfg & 3]
+    c = toc & 3
+    if c == 0:
+        n_frames = 1
+    elif c in (1, 2):
+        n_frames = 2
+    else:
+        n_frames = (pkt[1] & 0x3F) if len(pkt) > 1 else 1
+    return frame_samples * max(1, n_frames)
+
+
+def _unpack_block_frames(block: memoryview, target_track: int | None) -> list[bytes]:
+    """Extract raw codec frames from a Matroska SimpleBlock or Block."""
+    if len(block) < 4:
+        return []
+    track_num, p, _ = _read_vint(block, 0, keep_marker=False)
+    if target_track is not None and track_num != target_track:
+        return []
+    if p + 3 > len(block):
+        return []
+    flags = block[p + 2]
+    p += 3
+    lacing = (flags >> 1) & 0x03
+    if lacing == 0:
+        return [bytes(block[p:])] if p < len(block) else []
+    if p >= len(block):
+        return []
+    n_frames = block[p] + 1
+    p += 1
+    if lacing == 2:  # fixed-size lacing
+        rem = len(block) - p
+        if n_frames <= 0 or rem % n_frames != 0:
+            return [bytes(block[p:])]
+        sz = rem // n_frames
+        return [bytes(block[p + i * sz : p + (i + 1) * sz]) for i in range(n_frames)]
+    sizes: list[int] = []
+    if lacing == 1:  # Xiph lacing
+        for _ in range(n_frames - 1):
+            sz = 0
+            while p < len(block):
+                b = block[p]
+                p += 1
+                sz += b
+                if b != 255:
+                    break
+            sizes.append(sz)
+    elif lacing == 3:  # EBML lacing
+        first_sz, p, _ = _read_vint(block, p, keep_marker=False)
+        sizes.append(first_sz)
+        prev = first_sz
+        for _ in range(n_frames - 2):
+            start_p = p
+            raw, p, _ = _read_vint(block, p, keep_marker=False)
+            nbytes = p - start_p
+            bias = (1 << (7 * nbytes - 1)) - 1
+            prev += raw - bias
+            sizes.append(max(0, prev))
+    frames: list[bytes] = []
+    for sz in sizes:
+        frames.append(bytes(block[p : p + sz]))
+        p += sz
+    if p <= len(block):
+        frames.append(bytes(block[p:]))
+    return [f for f in frames if f]
+
+
+def _extract_webm_opus(data: bytes) -> tuple[bytes, list[bytes]]:
+    """Parse a WebM/Matroska file and return (opus_head_bytes, opus_packets)."""
+    mv = memoryview(data)
+    n = len(mv)
+    opus_head: bytes | None = None
+    opus_track: int | None = None
+    packets: list[bytes] = []
+
+    def parse_track_entry(start: int, end: int) -> None:
+        nonlocal opus_head, opus_track
+        tnum: int | None = None
+        codec_id = ""
+        codec_private: bytes | None = None
+        pos = start
+        while pos < end:
+            try:
+                eid, pos, _ = _read_vint(mv, pos, keep_marker=True)
+                esz, pos, unk = _read_vint(mv, pos, keep_marker=False)
+            except ValueError:
+                break
+            eend = end if unk else min(end, pos + esz)
+            if eid == 0xD7:  # TrackNumber
+                tnum = int.from_bytes(mv[pos:eend], "big")
+            elif eid == 0x86:  # CodecID
+                codec_id = bytes(mv[pos:eend]).decode("ascii", errors="ignore").rstrip("\x00")
+            elif eid == 0x63A2:  # CodecPrivate
+                codec_private = bytes(mv[pos:eend])
+            pos = eend
+        if codec_id == "A_OPUS":
+            opus_track = tnum
+            if codec_private and codec_private.startswith(b"OpusHead"):
+                opus_head = codec_private
+
+    def parse_container(start: int, end: int, in_cluster: bool = False) -> int:
+        pos = start
+        while pos < end:
+            elem_start = pos
+            try:
+                eid, pos, _ = _read_vint(mv, pos, keep_marker=True)
+                esz, pos, unk = _read_vint(mv, pos, keep_marker=False)
+            except ValueError:
+                break
+            if in_cluster and eid in _EBML_TOP_IDS:
+                return elem_start
+            eend = end if unk else min(end, pos + esz)
+            if eid == 0x18538067:  # Segment
+                pos = parse_container(pos, eend, in_cluster=False)
+            elif eid == 0x1654AE6B:  # Tracks
+                pos = parse_container(pos, eend, in_cluster=False)
+            elif eid == 0xAE:  # TrackEntry
+                parse_track_entry(pos, eend)
+                pos = eend
+            elif eid == 0x1F43B675:  # Cluster
+                pos = parse_container(pos, eend, in_cluster=True)
+            elif eid == 0xA0:  # BlockGroup
+                pos = parse_container(pos, eend, in_cluster=True)
+            elif eid in (0xA3, 0xA1):  # SimpleBlock / Block
+                packets.extend(_unpack_block_frames(mv[pos:eend], opus_track))
+                pos = eend
+            else:
+                pos = eend
+        return pos
+
+    parse_container(0, n, in_cluster=False)
+    if not opus_head:
+        # Standard 19-byte OpusHead fallback (version 1, 2 ch, 0 pre-skip, 48 kHz)
+        opus_head = b"OpusHead" + struct.pack("<BBHIhB", 1, 2, 0, 48000, 0, 0)
+    return opus_head, packets
+
+
+def webm_opus_to_ogg(webm_path: Path, ogg_path: Path | None = None) -> dict[str, Any]:
+    """Losslessly remux an audio-only WebM (Opus) file to an Ogg Opus (.ogg) file."""
+    data = webm_path.read_bytes()
+    opus_head, packets = _extract_webm_opus(data)
+    if not packets:
+        raise ValueError(f"No Opus audio packets found in {webm_path}")
+
+    out_path = ogg_path or webm_path.with_suffix(".ogg")
+    serial = (abs(hash(webm_path.name)) & 0xFFFFFFFF) or 0x5455544F
+    pre_skip = struct.unpack_from("<H", opus_head, 10)[0] if len(opus_head) >= 12 else 0
+
+    vendor = b"duet_drill.py"
+    opus_tags = b"OpusTags" + struct.pack("<I", len(vendor)) + vendor + struct.pack("<I", 0)
+
+    pages: list[bytes] = []
+    seq = 0
+
+    def emit_single_packet_page(pkt: bytes, granule: int, header_type: int) -> None:
+        nonlocal seq
+        segs = [255] * (len(pkt) // 255) + [len(pkt) % 255]
+        pages.append(_ogg_page(serial, seq, granule, header_type, segs, pkt))
+        seq += 1
+
+    emit_single_packet_page(opus_head, 0, 0x02)  # BOS
+    emit_single_packet_page(opus_tags, 0, 0x00)
+
+    granule = 0
+    total_samples = 0
+    cur_segs: list[int] = []
+    cur_buf = bytearray()
+    cur_pkts = 0
+    max_pkts_per_page = 40  # ~0.8 s at 20 ms Opus frames
+
+    def flush_page(page_granule: int, is_eos: bool = False) -> None:
+        nonlocal seq, cur_segs, cur_buf, cur_pkts
+        if not cur_segs:
+            return
+        pages.append(_ogg_page(serial, seq, page_granule, 0x04 if is_eos else 0x00, cur_segs, bytes(cur_buf)))
+        seq += 1
+        cur_segs = []
+        cur_buf = bytearray()
+        cur_pkts = 0
+
+    for idx, pkt in enumerate(packets):
+        pkt_segs = [255] * (len(pkt) // 255) + [len(pkt) % 255]
+        # Flush before adding if lacing table would overflow 255 or batch full
+        if cur_segs and (len(cur_segs) + len(pkt_segs) > 255 or cur_pkts >= max_pkts_per_page):
+            flush_page(granule, is_eos=False)
+        samples = _opus_packet_samples(pkt)
+        granule += samples
+        total_samples += samples
+        is_last = idx == len(packets) - 1
+        if len(pkt_segs) <= 255:
+            cur_segs.extend(pkt_segs)
+            cur_buf.extend(pkt)
+            cur_pkts += 1
+            if is_last:
+                flush_page(granule, is_eos=True)
+        else:
+            # Rare multi-page packet fallback
+            offset = 0
+            first_part = True
+            while pkt_segs:
+                chunk_segs = pkt_segs[:255]
+                pkt_segs = pkt_segs[255:]
+                chunk_len = sum(chunk_segs)
+                chunk_data = pkt[offset : offset + chunk_len]
+                offset += chunk_len
+                htype = 0x00 if first_part else 0x01
+                if not pkt_segs and is_last:
+                    htype |= 0x04
+                pg_granule = granule if not pkt_segs else 0xFFFFFFFFFFFFFFFF
+                pages.append(_ogg_page(serial, seq, pg_granule, htype, chunk_segs, chunk_data))
+                seq += 1
+                first_part = False
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+    tmp_path.write_bytes(b"".join(pages))
+    os.replace(tmp_path, out_path)
+
+    duration_s = max(0.0, (total_samples - pre_skip) / 48000.0)
+    return {
+        "source": str(webm_path),
+        "output": str(out_path),
+        "packets": len(packets),
+        "duration_s": round(duration_s, 2),
+        "duration_ms": int(round(duration_s * 1000)),
+        "size_bytes": out_path.stat().st_size,
+    }
+
+
+def _ogg_duration_ms(ogg_path: Path) -> int | None:
+    """Read exact duration in ms from an Ogg Opus file's final page granule position."""
+    try:
+        data = ogg_path.read_bytes()
+    except OSError:
+        return None
+    if not data.startswith(b"OggS"):
+        return None
+    pre_skip = 0
+    head_idx = data.find(b"OpusHead", 0, 256)
+    if head_idx != -1 and head_idx + 12 <= len(data):
+        pre_skip = struct.unpack_from("<H", data, head_idx + 10)[0]
+    last_idx = data.rfind(b"OggS")
+    if last_idx == -1 or last_idx + 14 > len(data):
+        return None
+    granule = struct.unpack_from("<Q", data, last_idx + 6)[0]
+    if granule == 0xFFFFFFFFFFFFFFFF or granule <= pre_skip:
+        return None
+    return int(round(((granule - pre_skip) / 48000.0) * 1000))
+
+
+def _fmt_mmss(ms: int | None) -> str:
+    if ms is None:
+        return "?:??"
+    secs = int(round(ms / 1000.0))
+    return f"{secs // 60}:{secs % 60:02d}"
+
+
+def cmd_prepare_audio(args: argparse.Namespace) -> int:
+    lang = (args.lang or DEFAULT_LANG).strip().lower()
+    targets: list[Path] = []
+    if args.paths:
+        for raw in args.paths:
+            p = Path(raw)
+            if p.is_dir():
+                targets.extend(sorted(p.glob("*.webm")))
+            elif p.is_file():
+                targets.append(p)
+            else:
+                print(f"Warning: path not found: {p}", file=sys.stderr)
+    else:
+        inbox = inbox_dir_for_lang(lang)
+        if not inbox.is_dir():
+            print(f"Error: inbox directory not found: {inbox}", file=sys.stderr)
+            return 1
+        targets = sorted(inbox.glob("*.webm"))
+
+    if not targets:
+        print("No .webm files found to convert.")
+        return 0
+
+    results: list[dict[str, Any]] = []
+    for src in targets:
+        if src.suffix.lower() != ".webm":
+            dur = _ogg_duration_ms(src) if src.suffix.lower() in (".ogg", ".opus") else None
+            results.append({
+                "source": str(src),
+                "output": str(src),
+                "status": "already_audio",
+                "duration_ms": dur,
+            })
+            continue
+        out = src.with_suffix(".ogg")
+        if out.exists() and not args.force and out.stat().st_mtime >= src.stat().st_mtime and out.stat().st_size > 0:
+            dur = _ogg_duration_ms(out)
+            results.append({
+                "source": str(src),
+                "output": str(out),
+                "status": "cached",
+                "duration_ms": dur,
+            })
+            continue
+        try:
+            info = webm_opus_to_ogg(src, out)
+            info["status"] = "converted"
+            results.append(info)
+        except Exception as exc:
+            print(f"Error converting {src}: {exc}", file=sys.stderr)
+            return 1
+
+    for r in results:
+        out_p = Path(r["output"])
+        rel = out_p.resolve().relative_to(ROOT_DIR) if out_p.resolve().is_relative_to(ROOT_DIR) else out_p
+        dur_ms = r.get("duration_ms")
+        window_hint = f" (pass AudioOptions StartTime=0, EndTime={dur_ms + 1000})" if dur_ms and dur_ms > 300000 else ""
+        print(f"[{r['status']}] {rel}  duration={_fmt_mmss(dur_ms)} ({dur_ms} ms){window_hint}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     if not WEB_DIR.is_dir():
         print(f"Error: web directory not found: {WEB_DIR}", file=sys.stderr)
@@ -525,6 +933,15 @@ def main() -> int:
     p_cat.add_argument("--lang", default=DEFAULT_LANG, help="Target language code (default: nl)")
     p_cat.add_argument("--dir", help="Optional custom drills directory path")
     p_cat.set_defaults(func=cmd_catalog)
+
+    p_prep = sub.add_parser(
+        "prepare-audio",
+        help="Losslessly remux audio-only .webm inbox recordings to .ogg (Opus) so read_file can listen to them.",
+    )
+    p_prep.add_argument("paths", nargs="*", help="Optional .webm file(s) or directory (default: road_to_B1/<lang>/audio/inbox/)")
+    p_prep.add_argument("--lang", default=DEFAULT_LANG, help="Target language code (default: nl)")
+    p_prep.add_argument("--force", action="store_true", help="Re-convert even if up-to-date .ogg already exists")
+    p_prep.set_defaults(func=cmd_prepare_audio)
 
     p_serve = sub.add_parser("serve", help="Serve docs/duet/ locally for desktop/localhost testing.")
     p_serve.add_argument("--host", default="127.0.0.1")

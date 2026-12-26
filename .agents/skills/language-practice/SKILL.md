@@ -39,7 +39,10 @@ Ask or infer which mode Eduardo wants (or default to a balanced interleaved 5–
 - **Mini-Conversation**:
   - Short realistic target-language chat about his weekend, work, family, or daily plans, nudging him to use target structures and recent vocabulary.
 - **Voice Notes, Spoken Duet & Pronunciation Coaching**:
-  - When Eduardo drops an audio recording or mixed **Duet `.webm` session** in `road_to_B1/<lang>/audio/inbox/` (or shares a path), listen directly using `read_file`.
+  - When Eduardo drops an audio recording or mixed **Duet session** in `road_to_B1/<lang>/audio/inbox/` (or shares a path):
+    - **Never call `read_file` directly on `.webm` files** (`read_file` classifies `.webm` as video and rejects audio-only `.webm` with `400 INVALID_ARGUMENT`, which blocks the session).
+    - First run `python3 scripts/duet_drill.py prepare-audio --lang <lang>` (or pass the specific file path) to losslessly remux `.webm` → `.ogg` and get the exact duration in milliseconds.
+    - Then listen to **one `.ogg`/`.m4a` file at a time** via `read_file`, passing `AudioOptions: { StartTime: 0, EndTime: <duration_ms + 1000> }` whenever the recording is longer than 5 minutes (`300000 ms`, up to `1800000 ms`) so nothing is truncated.
   - For **Duet sessions** (generated via `scripts/duet_drill.py --lang <lang>`), grade each item's **1st spoken target-language attempt** separately from his shadow repeat, perform **per-topic Spoken credit assignment** (comparing against Written mastery in `road_to_B1/<lang>/qmatrix.xlsx`), and log results via `sync-qmatrix` with `Modality = Spoken`.
   - Give focused target-language feedback on **pronunciation** AND **grammar/word order** (using calibrated Level 1 light hints when interactive).
   - Generate a natural spoken reply or shadowing clip using `python3 scripts/tutor_tts.py --lang <lang> "<reply>" --play` (saved to `road_to_B1/<lang>/audio/tutor/`).

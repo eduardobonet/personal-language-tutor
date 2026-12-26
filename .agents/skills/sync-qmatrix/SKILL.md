@@ -38,7 +38,7 @@ Use this workflow at the end of a study session (after Anki reviews, worksheet p
    - Record key tag deltas: lapses, struggling card count (`lapses >= 2`), average interval, new vs. mature counts, and the top struggling cards.
 
 3. **Score newly completed items (Per-Topic Credit Assignment)**
-   - For each modified worksheet or checkpoint, read it via `python3 scripts/docx_tools.py read <path>` (check `[sync]` `mtime` to confirm Drive finished syncing). For Duet recordings in `road_to_B1/<lang>/audio/inbox/`, listen via `read_file` and score 1st spoken attempts separately from shadow repeats (`Modality = Spoken`).
+   - For each modified worksheet or checkpoint, read it via `python3 scripts/docx_tools.py read <path>` (check `[sync]` `mtime` to confirm Drive finished syncing). For Duet recordings in `road_to_B1/<lang>/audio/inbox/`, **never call `read_file` directly on `.webm`** — run `python3 scripts/duet_drill.py prepare-audio --lang <lang>` first to remux `.webm` → `.ogg` and get durations, then listen to **one `.ogg`/`.m4a` at a time** via `read_file` (passing `AudioOptions` `StartTime: 0, EndTime: <duration_ms + 1000>` if > 5 min) and score 1st spoken attempts separately from shadow repeats (`Modality = Spoken`).
    - Score **only** items newly completed since the latest `Audit History` timestamp (never double-count earlier batches!).
    - Assign credit/penalties independently to each underlying learnable topic:
      - **`1st Pass` / `Opps`**: add exact integer deltas (`1st Pass %` is calculated by live spreadsheet formula `=IF(E{row}>0,D{row}/E{row},"")` + cached value).

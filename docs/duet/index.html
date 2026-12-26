@@ -704,7 +704,7 @@
 
             <div style="margin-top: 12px;">
               <div class="toggle-row">
-                <label for="rec-toggle">Record mixed Duet audio (.webm)</label>
+                <label for="rec-toggle">Record mixed Duet audio</label>
                 <input id="rec-toggle" type="checkbox" checked style="width:18px;height:18px;" />
               </div>
               <div class="toggle-row">
@@ -1350,15 +1350,21 @@
 
     function parseInboxHistory(inboxFiles) {
       var map = {};
+      var seenStems = {};
       (inboxFiles || []).forEach(function(f) {
         var name = String(f.name || "");
-        if (!/\.(webm|m4a)$/i.test(name)) return;
-        // e.g. Duet_5_2026-12-12_0915.webm -> key "duet_5"
-        var m = name.match(/^(.+?)_\d{4}-\d{2}-\d{2}_\d{4}\.(webm|m4a)$/i);
-        var key = (m ? m[1] : name.replace(/\.(webm|m4a)$/i, "")).toLowerCase();
+        if (!/\.(webm|m4a|ogg|opus)$/i.test(name)) return;
+        // Deduplicate paired recordings (e.g. foo.webm + remuxed foo.ogg = 1 session)
+        var stem = name.replace(/\.(webm|m4a|ogg|opus)$/i, "").toLowerCase();
         var ts = f.modifiedTime ? Date.parse(f.modifiedTime) : 0;
+        // e.g. Duet_5_2026-12-12_0915.webm -> key "duet_5"
+        var m = name.match(/^(.+?)_\d{4}-\d{2}-\d{2}_\d{4}\.(webm|m4a|ogg|opus)$/i);
+        var key = (m ? m[1] : stem).toLowerCase();
         if (!map[key]) map[key] = { count: 0, lastMs: 0 };
-        map[key].count += 1;
+        if (!seenStems[stem]) {
+          seenStems[stem] = true;
+          map[key].count += 1;
+        }
         if (ts > map[key].lastMs) map[key].lastMs = ts;
       });
       return map;
@@ -2231,7 +2237,13 @@
 
     function pickMimeType() {
       if (typeof MediaRecorder === "undefined") return "";
-      var candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+      var candidates = [
+        "audio/mp4;codecs=mp4a.40.2",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/webm;codecs=opus",
+        "audio/webm"
+      ];
       for (var i = 0; i < candidates.length; i++) {
         if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
       }
@@ -2259,7 +2271,7 @@
       try {
         await uploadBlobToDrive(recordedBlob, lastAudioFilename, recordedBlob.type || "audio/webm");
         if (sessionLog && sessionLog.flagged_unsure_ids.length) {
-          var logName = lastAudioFilename.replace(/\.(webm|m4a)$/, "_log.json");
+          var logName = lastAudioFilename.replace(/\.(webm|m4a|ogg|opus)$/, "_log.json");
           var logBlob = new Blob([JSON.stringify(sessionLog, null, 2)], { type: "application/json" });
           await uploadBlobToDrive(logBlob, logName, "application/json");
         }
@@ -2522,7 +2534,8 @@
         (recordedBlob ? " \u00b7 Audio ready (" + Math.round(recordedBlob.size / 1024) + " KB)" : " \u00b7 Listen-Only");
 
       var stamp = new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "");
-      var ext = recordedBlob && recordedBlob.type.indexOf("mp4") !== -1 ? "m4a" : "webm";
+      var recType = (recordedBlob && recordedBlob.type) ? recordedBlob.type.toLowerCase() : "";
+      var ext = recType.indexOf("mp4") !== -1 ? "m4a" : (recType.indexOf("ogg") !== -1 ? "ogg" : "webm");
       lastAudioFilename = (bundle.id || "duet") + "_" + stamp + "." + ext;
 
       if (recordedBlob && recordedBlob.size > 0) {
