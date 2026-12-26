@@ -140,8 +140,7 @@ def synth_clip(
                     "--voice",
                     voice_id,
                     f"--rate={rate}",
-                    "--text",
-                    text,
+                    f"--text={text}",
                     "--write-media",
                     str(mp3_path),
                 ],
@@ -167,7 +166,7 @@ def synth_clip(
     aiff_path = tmp_dir / f"{stem}.aiff"
     m4a_path = tmp_dir / f"{stem}.m4a"
     subprocess.run(
-        ["say", "-v", macos_voice, "-r", str(macos_wpm), "-o", str(aiff_path), text],
+        ["say", "-v", macos_voice, "-r", str(macos_wpm), "-o", str(aiff_path), "--", text],
         check=True,
     )
     subprocess.run(

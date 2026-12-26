@@ -762,7 +762,7 @@ class TestDuetWebPWA(unittest.TestCase):
           getLangFolderId: async () => "lang-folder",
           findFolder: async () => "ws-folder",
           createFolder: async () => "ws-folder",
-          getGraderUrl: () => "https://grader.example",
+          getGraderUrl: () => "https://grader.europe-west4.run.app",
           getAccessToken: async () => "tok",
           refreshTracker: () => {{ trackerRefreshes += 1; }},
           onDriveReady: () => {{}},
@@ -1064,6 +1064,65 @@ class TestCloudGrader(unittest.TestCase):
             ):
                 with self.assertRaises(PermissionError):
                     grader_app._verify_token_audience("tok-bad")
+
+        # Verify fail-closed ALLOWED_EMAILS
+        with mock.patch.object(grader_app, "ALLOWED_EMAILS", set()):
+            with self.assertRaises(PermissionError):
+                grader_app._verify_drive_user("tok-any")
+
+        # Verify CORS prefix bypass & no wildcard fallback
+        with mock.patch.object(grader_app, "ALLOWED_ORIGINS", {"https://trusted.github.io"}):
+            self.assertEqual(grader_app._cors_origin("https://trusted.github.io"), "https://trusted.github.io")
+            self.assertEqual(grader_app._cors_origin("http://localhost:8000"), "http://localhost:8000")
+            self.assertEqual(grader_app._cors_origin("http://localhost:8000.evil.com"), "")
+            self.assertEqual(grader_app._cors_origin("https://evil.example"), "")
+            hdrs_evil = dict(grader_app._cors_headers("https://evil.example"))
+            self.assertNotIn("Access-Control-Allow-Origin", hdrs_evil)
+
+        # Verify Drive query escaping & input validation
+        self.assertEqual(grader_app._escape_drive_query(r"a\'b"), r"a\\\'b")
+        with mock.patch.object(grader_app, "_verify_drive_user", return_value="u@example.com"):
+            with self.assertRaises(ValueError):
+                grader_app.handle_review({"fileId": "bad/id", "lang": "nl"}, "tok")
+            with self.assertRaises(ValueError):
+                grader_app.handle_review({"fileId": "1234567890abcdef", "lang": "nl' or true"}, "tok")
+
+        # Verify 413 payload size limit and masked 500 errors
+        body413 = b"".join(
+            grader_app.application(
+                {
+                    "REQUEST_METHOD": "POST",
+                    "PATH_INFO": "/review",
+                    "HTTP_AUTHORIZATION": "Bearer tok",
+                    "CONTENT_LENGTH": str(grader_app.MAX_REVIEW_BODY_BYTES + 1),
+                },
+                start_resp,
+            )
+        )
+        self.assertEqual(status_holder[-1], "413 Payload Too Large")
+        self.assertFalse(json.loads(body413)["ok"])
+
+        import io
+        with mock.patch.object(grader_app, "handle_review", side_effect=RuntimeError("secret internal details")):
+            raw_req = b'{"fileId":"1234567890abcdef","lang":"nl"}'
+            body500 = b"".join(
+                grader_app.application(
+                    {
+                        "REQUEST_METHOD": "POST",
+                        "PATH_INFO": "/review",
+                        "HTTP_AUTHORIZATION": "Bearer tok",
+                        "CONTENT_LENGTH": str(len(raw_req)),
+                        "wsgi.input": io.BytesIO(raw_req),
+                    },
+                    start_resp,
+                )
+            )
+            self.assertEqual(status_holder[-1], "500 Internal Server Error")
+            self.assertNotIn("secret internal details", body500.decode("utf-8"))
+
+        # Verify no real Cloud Run URL / project number leaked in docs/duet/index.html
+        duet_html = (ROOT_DIR / "docs" / "duet" / "index.html").read_text(encoding="utf-8")
+        self.assertNotRegex(duet_html, r"tutor-grader-\d{6,}\.[a-z0-9-]+\.run\.app")
 
         qm = ROOT_DIR / "road_to_B1" / "nl" / "qmatrix.xlsx"
         if qm.exists():

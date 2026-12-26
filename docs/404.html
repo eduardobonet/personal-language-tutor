@@ -16,7 +16,8 @@
         if (lang !== "duet" && lang !== "docs" && lang !== "assets") {
           var p = new URLSearchParams(location.search);
           p.set("lang", lang);
-          location.replace(base + "/duet/?" + p.toString());
+          var cleanBase = base.replace(/^\/+/, "");
+          location.replace(location.origin + (cleanBase ? "/" + cleanBase : "") + "/duet/?" + p.toString());
           return;
         }
       }

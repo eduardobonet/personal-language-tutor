@@ -449,10 +449,24 @@ def write_xlsx_from_spec(spec: dict[str, Any], out_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+MAX_ZIP_MEMBER_BYTES = 20 * 1024 * 1024
+
+
+def _safe_zip_read(zf: zipfile.ZipFile, member: str, max_bytes: int = MAX_ZIP_MEMBER_BYTES) -> bytes:
+    info = zf.getinfo(member)
+    if info.file_size > max_bytes:
+        raise ValueError(f"Zip member '{member}' exceeds maximum allowed size ({max_bytes} bytes)")
+    with zf.open(info, "r") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"Zip member '{member}' exceeded decompressed size limit ({max_bytes} bytes)")
+    return data
+
+
 def parse_shared_strings(zf: zipfile.ZipFile) -> list[str]:
     if "xl/sharedStrings.xml" not in zf.namelist():
         return []
-    root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+    root = ET.fromstring(_safe_zip_read(zf, "xl/sharedStrings.xml"))
     strings: list[str] = []
     for si in root.findall(f"{{{S_NS}}}si"):
         texts = [t.text or "" for t in si.iter(f"{{{S_NS}}}t")]
@@ -463,8 +477,8 @@ def parse_shared_strings(zf: zipfile.ZipFile) -> list[str]:
 def read_xlsx(path: Path) -> dict[str, Any]:
     with zipfile.ZipFile(path, "r") as zf:
         shared = parse_shared_strings(zf)
-        wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
-        rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        wb_root = ET.fromstring(_safe_zip_read(zf, "xl/workbook.xml"))
+        rels_root = ET.fromstring(_safe_zip_read(zf, "xl/_rels/workbook.xml.rels"))
 
         rid_to_target: dict[str, str] = {}
         for rel in rels_root.findall(f"{{{PKG_REL_NS}}}Relationship"):
@@ -490,7 +504,7 @@ def read_xlsx(path: Path) -> dict[str, Any]:
             if xml_path not in zf.namelist():
                 continue
 
-            ws_root = ET.fromstring(zf.read(xml_path))
+            ws_root = ET.fromstring(_safe_zip_read(zf, xml_path))
             sheet_data = ws_root.find(f"{{{S_NS}}}sheetData")
             parsed_rows: list[list[Any]] = []
             max_cols = 0

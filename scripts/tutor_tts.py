@@ -79,8 +79,7 @@ def synth_edge_tts(text: str, voice_id: str, rate: str, out_path: Path) -> bool:
         "--voice",
         voice_id,
         f"--rate={rate}",
-        "--text",
-        text,
+        f"--text={text}",
         "--write-media",
         str(out_path),
     ]
@@ -102,7 +101,7 @@ def synth_macos_say(text: str, mac_voice: str, rate_wpm: int, out_path: Path) ->
 
     try:
         subprocess.run(
-            ["say", "-v", mac_voice, "-r", str(rate_wpm), "-o", str(aiff_path), text],
+            ["say", "-v", mac_voice, "-r", str(rate_wpm), "-o", str(aiff_path), "--", text],
             check=True,
         )
         subprocess.run(

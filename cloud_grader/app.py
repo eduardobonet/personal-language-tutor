@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import secrets
 import tempfile
 import traceback
 import urllib.error
@@ -21,6 +23,13 @@ from pathlib import Path
 from typing import Any
 
 from cloud_grader import grader
+
+MAX_REVIEW_BODY_BYTES = 64 * 1024
+MAX_WORKSHEET_BYTES = 2 * 1024 * 1024
+MAX_QMATRIX_BYTES = 10 * 1024 * 1024
+FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+LANG_CODE_RE = re.compile(r"^[a-z]{2,5}$")
+LOCALHOST_ORIGIN_RE = re.compile(r"^http://(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$")
 
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "").strip()
 VERTEX_LOCATION = os.environ.get("VERTEX_LOCATION", "global").strip()
@@ -41,12 +50,13 @@ ALLOWED_CLIENT_IDS = {
 }
 ALLOWED_ORIGINS = {
     o.strip().rstrip("/")
-    for o in os.environ.get(
-        "ALLOWED_ORIGINS",
-        "https://eduardobonet.github.io,http://localhost:8000,http://127.0.0.1:8000",
-    ).split(",")
+    for o in os.environ.get("ALLOWED_ORIGINS", "").split(",")
     if o.strip()
 }
+
+
+def _escape_drive_query(val: str) -> str:
+    return val.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def _http_json(
@@ -56,13 +66,17 @@ def _http_json(
     headers: dict[str, str] | None = None,
     body: bytes | None = None,
     timeout: float = 90.0,
+    max_bytes: int = MAX_QMATRIX_BYTES,
 ) -> tuple[int, bytes]:
     req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                raise ValueError(f"Response from {url.split('?')[0]} exceeded size limit ({max_bytes} bytes)")
+            return resp.status, data
     except urllib.error.HTTPError as exc:
-        err_body = exc.read()
+        err_body = exc.read(4096)
         raise RuntimeError(
             f"HTTP {exc.code} calling {url.split('?')[0]}: {err_body.decode('utf-8', errors='replace')[:400]}"
         ) from exc
@@ -81,12 +95,17 @@ def _get_gcp_metadata_token() -> str:
 def _verify_token_audience(drive_token: str) -> None:
     if not ALLOWED_CLIENT_IDS:
         return
-    url = (
-        "https://www.googleapis.com/oauth2/v3/tokeninfo?"
-        + urllib.parse.urlencode({"access_token": drive_token})
-    )
+    url = "https://www.googleapis.com/oauth2/v3/tokeninfo"
+    form_body = urllib.parse.urlencode({"access_token": drive_token}).encode("utf-8")
     try:
-        _, raw = _http_json(url, timeout=15.0)
+        _, raw = _http_json(
+            url,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            body=form_body,
+            timeout=15.0,
+            max_bytes=64 * 1024,
+        )
         info = json.loads(raw.decode("utf-8"))
     except Exception as exc:
         raise PermissionError("Failed to verify OAuth token audience.") from exc
@@ -97,21 +116,23 @@ def _verify_token_audience(drive_token: str) -> None:
 
 
 def _verify_drive_user(drive_token: str) -> str:
+    if not ALLOWED_EMAILS:
+        raise PermissionError("Server ALLOWED_EMAILS is not configured.")
     _verify_token_audience(drive_token)
     url = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
-    _, raw = _http_json(url, headers={"Authorization": f"Bearer {drive_token}"}, timeout=15.0)
+    _, raw = _http_json(url, headers={"Authorization": f"Bearer {drive_token}"}, timeout=15.0, max_bytes=64 * 1024)
     data = json.loads(raw.decode("utf-8"))
     email = str((data.get("user") or {}).get("emailAddress") or "").strip().lower()
     if not email:
         raise PermissionError("Could not determine Google account email from Drive token.")
-    if ALLOWED_EMAILS and email not in ALLOWED_EMAILS:
-        raise PermissionError(f"Account '{email}' is not authorized to invoke this grader.")
+    if email not in ALLOWED_EMAILS:
+        raise PermissionError("Account is not authorized to invoke this grader.")
     return email
 
 
-def _drive_get_bytes(file_id: str, drive_token: str) -> bytes:
+def _drive_get_bytes(file_id: str, drive_token: str, max_bytes: int = MAX_WORKSHEET_BYTES) -> bytes:
     url = f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(file_id, safe='')}?alt=media"
-    _, raw = _http_json(url, headers={"Authorization": f"Bearer {drive_token}"}, timeout=30.0)
+    _, raw = _http_json(url, headers={"Authorization": f"Bearer {drive_token}"}, timeout=30.0, max_bytes=max_bytes)
     return raw
 
 
@@ -134,12 +155,12 @@ def _drive_patch_bytes(file_id: str, data: bytes, content_type: str, drive_token
 
 
 def _drive_find_file(name: str, parent_id: str | None, drive_token: str, folder: bool = False) -> str:
-    escaped = name.replace("'", "\\'")
+    escaped = _escape_drive_query(name)
     q = f"name = '{escaped}' and trashed = false"
     if folder:
         q += " and mimeType = 'application/vnd.google-apps.folder'"
     if parent_id:
-        q += f" and '{parent_id}' in parents"
+        q += f" and '{_escape_drive_query(parent_id)}' in parents"
     url = (
         "https://www.googleapis.com/drive/v3/files?"
         + urllib.parse.urlencode(
@@ -152,7 +173,7 @@ def _drive_find_file(name: str, parent_id: str | None, drive_token: str, folder:
 
 
 def _drive_create_file(name: str, parent_id: str, data: bytes, content_type: str, drive_token: str) -> dict[str, Any]:
-    boundary = "-------pltGraderMultipart98765"
+    boundary = f"-------pltGrader{secrets.token_hex(12)}"
     meta_part = (
         f"--{boundary}\r\n"
         "Content-Type: application/json; charset=UTF-8\r\n\r\n"
@@ -250,10 +271,12 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
 
     file_id = str(payload.get("fileId") or "").strip()
     lang = str(payload.get("lang") or "nl").strip().lower()
-    if not file_id:
-        raise ValueError("Missing required field: fileId")
+    if not file_id or not FILE_ID_RE.fullmatch(file_id):
+        raise ValueError("Missing or invalid field: fileId")
+    if not LANG_CODE_RE.fullmatch(lang):
+        raise ValueError("Invalid language code: lang")
 
-    md_text = _drive_get_bytes(file_id, drive_token).decode("utf-8")
+    md_text = _drive_get_bytes(file_id, drive_token, max_bytes=MAX_WORKSHEET_BYTES).decode("utf-8")
     parsed = grader.parse_worksheet_for_grading(md_text)
 
     cur_status = str(parsed["meta"].get("status", "")).lower()
@@ -285,7 +308,7 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
             qmatrix_file_id = _drive_find_file("qmatrix.xlsx", lang_folder_id, drive_token, folder=False)
             tracker_file_id = _drive_find_file("tracker.json", lang_folder_id, drive_token, folder=False)
         if qmatrix_file_id:
-            qmatrix_bytes = _drive_get_bytes(qmatrix_file_id, drive_token)
+            qmatrix_bytes = _drive_get_bytes(qmatrix_file_id, drive_token, max_bytes=MAX_QMATRIX_BYTES)
             with tempfile.TemporaryDirectory() as td:
                 tmp_xlsx = Path(td) / "qmatrix.xlsx"
                 tmp_xlsx.write_bytes(qmatrix_bytes)
@@ -356,11 +379,26 @@ def handle_review(payload: dict[str, Any], drive_token: str) -> dict[str, Any]:
 
 def _cors_origin(origin: str) -> str:
     clean = (origin or "").strip().rstrip("/")
+    if not clean:
+        return ""
     if clean in ALLOWED_ORIGINS:
         return clean
-    if clean.startswith("http://localhost:") or clean.startswith("http://127.0.0.1:"):
+    if LOCALHOST_ORIGIN_RE.fullmatch(clean):
         return clean
-    return next(iter(ALLOWED_ORIGINS), "*")
+    return ""
+
+
+def _cors_headers(origin: str) -> list[tuple[str, str]]:
+    allowed = _cors_origin(origin)
+    headers: list[tuple[str, str]] = [
+        ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
+        ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
+        ("Access-Control-Max-Age", "3600"),
+        ("Vary", "Origin"),
+    ]
+    if allowed:
+        headers.insert(0, ("Access-Control-Allow-Origin", allowed))
+    return headers
 
 
 def _respond(
@@ -373,11 +411,9 @@ def _respond(
     headers = [
         ("Content-Type", "application/json; charset=utf-8"),
         ("Content-Length", str(len(data))),
-        ("Access-Control-Allow-Origin", _cors_origin(origin)),
-        ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
-        ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
-        ("Access-Control-Max-Age", "3600"),
-        ("Vary", "Origin"),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Cache-Control", "no-store"),
+        *_cors_headers(origin),
     ]
     start_response(status, headers)
     return [data]
@@ -389,16 +425,7 @@ def application(environ: dict[str, Any], start_response: Any) -> list[bytes]:
     origin = environ.get("HTTP_ORIGIN", "")
 
     if method == "OPTIONS":
-        start_response(
-            "204 No Content",
-            [
-                ("Access-Control-Allow-Origin", _cors_origin(origin)),
-                ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
-                ("Access-Control-Allow-Headers", "Authorization, Content-Type"),
-                ("Access-Control-Max-Age", "3600"),
-                ("Vary", "Origin"),
-            ],
-        )
+        start_response("204 No Content", _cors_headers(origin))
         return [b""]
 
     if method == "GET" and path in ("/", "/health"):
@@ -408,8 +435,6 @@ def application(environ: dict[str, Any], start_response: Any) -> list[bytes]:
             {
                 "ok": True,
                 "service": "personal-language-tutor-grader",
-                "model": GEMINI_MODEL,
-                "location": VERTEX_LOCATION,
             },
             origin,
         )
@@ -419,18 +444,37 @@ def application(environ: dict[str, Any], start_response: Any) -> list[bytes]:
         if not auth.lower().startswith("bearer "):
             return _respond(start_response, "401 Unauthorized", {"ok": False, "error": "Missing Bearer token"}, origin)
         token = auth[7:].strip()
+        if not token:
+            return _respond(start_response, "401 Unauthorized", {"ok": False, "error": "Missing Bearer token"}, origin)
         try:
-            length = int(environ.get("CONTENT_LENGTH") or "0")
+            raw_len = str(environ.get("CONTENT_LENGTH") or "0").strip()
+            length = int(raw_len) if raw_len else 0
+            if length < 0:
+                raise ValueError("Invalid Content-Length")
+            if length > MAX_REVIEW_BODY_BYTES:
+                return _respond(
+                    start_response,
+                    "413 Payload Too Large",
+                    {"ok": False, "error": "Request body too large"},
+                    origin,
+                )
             raw_body = environ["wsgi.input"].read(length) if length > 0 else b"{}"
             payload = json.loads(raw_body.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("JSON body must be an object")
             result = handle_review(payload, token)
             return _respond(start_response, "200 OK", result, origin)
         except PermissionError as exc:
             return _respond(start_response, "403 Forbidden", {"ok": False, "error": str(exc)}, origin)
         except ValueError as exc:
             return _respond(start_response, "400 Bad Request", {"ok": False, "error": str(exc)}, origin)
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
-            return _respond(start_response, "500 Internal Server Error", {"ok": False, "error": str(exc)}, origin)
+            return _respond(
+                start_response,
+                "500 Internal Server Error",
+                {"ok": False, "error": "Internal server error"},
+                origin,
+            )
 
     return _respond(start_response, "404 Not Found", {"ok": False, "error": "Not found"}, origin)

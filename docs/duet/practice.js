@@ -30,7 +30,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function renderInlineMd(text) {
@@ -1028,9 +1029,27 @@
       a.click();
     }
 
+    function isAllowedGraderUrl(raw) {
+      var val = String(raw || "").trim().replace(/\/+$/, "");
+      if (!val) return false;
+      try {
+        var u = new URL(val);
+        if (u.username || u.password || u.search || u.hash) return false;
+        if (u.pathname && u.pathname !== "/") return false;
+        if (u.protocol === "https:") return /\.run\.app$/i.test(u.hostname);
+        if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1")) {
+          var host = (typeof location !== "undefined" && location && location.hostname) || "localhost";
+          return host === "localhost" || host === "127.0.0.1";
+        }
+        return false;
+      } catch (_) {
+        return false;
+      }
+    }
+
     async function triggerAutoReview(fileId, round, fileName) {
       var graderUrl = (app.getGraderUrl ? app.getGraderUrl() : "").replace(/\/+$/, "");
-      if (!graderUrl || !fileId || !app.getAccessToken) return false;
+      if (!graderUrl || !isAllowedGraderUrl(graderUrl) || !fileId || !app.getAccessToken) return false;
       var targetName = fileName || (activeSource && activeSource.fileId === fileId && activeSource.name) || "";
       reviewingFiles[fileId] = true;
       if (isViewingWorksheet(fileId)) {

@@ -702,10 +702,19 @@ def write_docx_from_md_text(
     return out_path
 
 
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
+
+
 def read_docx(docx_path: Path) -> str:
     """Extract readable plain text (paragraphs and tables) from a .docx file."""
     with zipfile.ZipFile(docx_path, "r") as zf:
-        xml_bytes = zf.read("word/document.xml")
+        info = zf.getinfo("word/document.xml")
+        if info.file_size > MAX_DOCX_XML_BYTES:
+            raise ValueError(f"word/document.xml exceeds maximum allowed size ({MAX_DOCX_XML_BYTES} bytes)")
+        with zf.open(info, "r") as fh:
+            xml_bytes = fh.read(MAX_DOCX_XML_BYTES + 1)
+        if len(xml_bytes) > MAX_DOCX_XML_BYTES:
+            raise ValueError(f"word/document.xml exceeded decompressed size limit ({MAX_DOCX_XML_BYTES} bytes)")
 
     root = ET.fromstring(xml_bytes)
     body = root.find(f"{{{W_NS}}}body")

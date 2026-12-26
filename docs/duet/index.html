@@ -1060,14 +1060,43 @@
     var anchorAudio = null;
     var anchorUrl = "";
 
+    function isValidClientId(val) {
+      return /^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(String(val || "").trim());
+    }
+
+    function isValidGraderUrl(raw) {
+      var val = String(raw || "").trim().replace(/\/+$/, "");
+      if (!val) return false;
+      try {
+        var u = new URL(val);
+        if (u.username || u.password || u.search || u.hash) return false;
+        if (u.pathname && u.pathname !== "/") return false;
+        var isLocalApp = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+        if (u.protocol === "https:") {
+          return /\.run\.app$/i.test(u.hostname);
+        }
+        if (u.protocol === "http:" && isLocalApp) {
+          return u.hostname === "localhost" || u.hostname === "127.0.0.1";
+        }
+        return false;
+      } catch (_) {
+        return false;
+      }
+    }
+
     // Support passing ?client_id=... once in URL to auto-save on phone (preserving ?lang=...)
     var urlParams = new URLSearchParams(location.search);
-    if (urlParams.get("client_id")) {
-      googleClientId = urlParams.get("client_id").trim();
-      localStorage.setItem(CLIENT_ID_KEY, googleClientId);
+    var urlClientIdParam = (urlParams.get("client_id") || "").trim();
+    if (urlClientIdParam) {
       urlParams.delete("client_id");
       var qs = urlParams.toString();
       history.replaceState({}, "", location.pathname + (qs ? "?" + qs : ""));
+      if (isValidClientId(urlClientIdParam)) {
+        if (!googleClientId || googleClientId === urlClientIdParam || window.confirm("Replace your saved Google OAuth Client ID with:\n" + urlClientIdParam + "?")) {
+          googleClientId = urlClientIdParam;
+          localStorage.setItem(CLIENT_ID_KEY, googleClientId);
+        }
+      }
     }
     clientIdInput.value = googleClientId;
     if (!googleClientId) {
@@ -1251,9 +1280,13 @@
       return resp;
     }
 
+    function escapeDriveQuery(val) {
+      return String(val || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
     async function findFolder(name, parentId) {
-      var q = "name = '" + name.replace(/'/g, "\\'") + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
-      if (parentId) q += " and '" + parentId + "' in parents";
+      var q = "name = '" + escapeDriveQuery(name) + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+      if (parentId) q += " and '" + escapeDriveQuery(parentId) + "' in parents";
       var url = "https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent(q) + "&fields=files(id,name)&orderBy=modifiedTime desc&pageSize=5";
       var resp = await driveFetch(url);
       var data = await resp.json();
@@ -1680,21 +1713,38 @@
     }
 
     var GRADER_URL_KEY = "plt_grader_url";
-    var DEFAULT_GRADER_URL = (location.hostname === "eduardobonet.github.io" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
-      ? ""
-      : "";
+    var DEFAULT_GRADER_URL = "";
     var graderUrlInput = document.getElementById("grader-url-input");
     var saveGraderUrlBtn = document.getElementById("save-grader-url-btn");
     var clearGraderUrlBtn = document.getElementById("clear-grader-url-btn");
-    var urlGraderParam = new URLSearchParams(location.search).get("grader_url");
+    var graderParams = new URLSearchParams(location.search);
+    var urlGraderParam = (graderParams.get("grader_url") || "").trim().replace(/\/+$/, "");
     if (urlGraderParam) {
-      try { localStorage.setItem(GRADER_URL_KEY, urlGraderParam.trim().replace(/\/+$/, "")); } catch (_) {}
+      graderParams.delete("grader_url");
+      var gqs = graderParams.toString();
+      history.replaceState({}, "", location.pathname + (gqs ? "?" + gqs : ""));
+      if (isValidGraderUrl(urlGraderParam)) {
+        var existingGrader = "";
+        try { existingGrader = localStorage.getItem(GRADER_URL_KEY) || ""; } catch (_) {}
+        if (existingGrader !== urlGraderParam) {
+          var okGrader = window.confirm(
+            "Set Auto-Review Cloud Run URL to:\n" + urlGraderParam +
+            "\n\nOnly confirm if you deployed this Cloud Run service yourself — your Drive token is sent to it when submitting worksheets."
+          );
+          if (okGrader) {
+            try { localStorage.setItem(GRADER_URL_KEY, urlGraderParam); } catch (_) {}
+          }
+        }
+      }
     }
     function getGraderUrl() {
       try {
         var stored = localStorage.getItem(GRADER_URL_KEY);
         if (stored === "__disabled__") return "";
-        if (stored) return stored.trim().replace(/\/+$/, "");
+        if (stored) {
+          var clean = stored.trim().replace(/\/+$/, "");
+          return isValidGraderUrl(clean) ? clean : "";
+        }
       } catch (_) {}
       return DEFAULT_GRADER_URL;
     }
@@ -1702,6 +1752,10 @@
     if (saveGraderUrlBtn) {
       saveGraderUrlBtn.addEventListener("click", function() {
         var val = (graderUrlInput && graderUrlInput.value || "").trim().replace(/\/+$/, "");
+        if (val && !isValidGraderUrl(val)) {
+          alert("Invalid Cloud Run URL. Expected https://<your-service>.run.app");
+          return;
+        }
         try {
           if (val) localStorage.setItem(GRADER_URL_KEY, val);
           else localStorage.setItem(GRADER_URL_KEY, "__disabled__");
@@ -1759,8 +1813,11 @@
       }
       bundle = parsed;
       if (bundle.lang && !new URLSearchParams(location.search).get("lang")) {
-        currentLang = String(bundle.lang).toLowerCase();
-        updateLangUI();
+        var bLang = String(bundle.lang).trim().toLowerCase();
+        if (/^[a-z]{2,5}$/.test(bLang)) {
+          currentLang = bLang;
+          updateLangUI();
+        }
       }
       drillTitle.textContent = bundle.title || bundle.id || sourceName;
       drillCount.textContent = bundle.items.length + " items";
