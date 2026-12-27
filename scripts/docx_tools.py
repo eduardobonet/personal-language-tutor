@@ -118,6 +118,78 @@ STYLES_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:styles>
 """
 
+STYLES_XML_PRINT = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>
+        <w:sz w:val="18"/>
+        <w:szCs w:val="18"/>
+        <w:color w:val="111111"/>
+      </w:rPr>
+    </w:rPrDefault>
+    <w:pPrDefault>
+      <w:pPr>
+        <w:spacing w:after="30" w:line="216" w:lineRule="auto"/>
+      </w:pPr>
+    </w:pPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:qFormat/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="20" w:after="50"/>
+      <w:pBdr>
+        <w:bottom w:val="single" w:sz="6" w:space="3" w:color="333333"/>
+      </w:pBdr>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:color w:val="000000"/>
+      <w:sz w:val="24"/>
+      <w:szCs w:val="24"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="90" w:after="25"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:color w:val="000000"/>
+      <w:sz w:val="19"/>
+      <w:szCs w:val="19"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="60" w:after="20"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:color w:val="111111"/>
+      <w:sz w:val="18"/>
+      <w:szCs w:val="18"/>
+    </w:rPr>
+  </w:style>
+</w:styles>
+"""
+
 INLINE_TOKEN_RE = re.compile(
     r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))"
 )
@@ -131,6 +203,7 @@ def make_run(
     code: bool = False,
     color: str | None = None,
     hidden_white: bool = False,
+    print_friendly: bool = False,
 ) -> str:
     if not text:
         return ""
@@ -145,10 +218,13 @@ def make_run(
         rpr_parts.append('<w:szCs w:val="16"/>')
     elif code:
         rpr_parts.append('<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>')
-        rpr_parts.append('<w:color w:val="1B4F72"/>')
-        rpr_parts.append('<w:shd w:val="clear" w:color="auto" w:fill="EEF4FA"/>')
+        if print_friendly:
+            rpr_parts.append('<w:color w:val="111111"/>')
+        else:
+            rpr_parts.append('<w:color w:val="1B4F72"/>')
+            rpr_parts.append('<w:shd w:val="clear" w:color="auto" w:fill="EEF4FA"/>')
     elif color:
-        rpr_parts.append(f'<w:color w:val="{color}"/>')
+        rpr_parts.append(f'<w:color w:val="{"111111" if print_friendly else color}"/>')
 
     rpr = f"<w:rPr>{''.join(rpr_parts)}</w:rPr>" if rpr_parts else ""
     safe = escape(text)
@@ -161,6 +237,7 @@ def inline_md_to_runs(
     base_bold: bool = False,
     base_italic: bool = False,
     hidden_white: bool = False,
+    print_friendly: bool = False,
 ) -> str:
     """Convert inline markdown (**bold**, *italic*, `code`, [label](url)) to OOXML runs."""
     runs: list[str] = []
@@ -173,6 +250,7 @@ def inline_md_to_runs(
                     bold=base_bold,
                     italic=base_italic,
                     hidden_white=hidden_white,
+                    print_friendly=print_friendly,
                 )
             )
         token = match.group(0)
@@ -183,6 +261,7 @@ def inline_md_to_runs(
                     base_bold=True,
                     base_italic=base_italic,
                     hidden_white=hidden_white,
+                    print_friendly=print_friendly,
                 )
             )
         elif token.startswith("*") and token.endswith("*"):
@@ -192,6 +271,7 @@ def inline_md_to_runs(
                     base_bold=base_bold,
                     base_italic=True,
                     hidden_white=hidden_white,
+                    print_friendly=print_friendly,
                 )
             )
         elif token.startswith("`") and token.endswith("`"):
@@ -202,6 +282,7 @@ def inline_md_to_runs(
                     italic=base_italic,
                     code=not hidden_white,
                     hidden_white=hidden_white,
+                    print_friendly=print_friendly,
                 )
             )
         elif token.startswith("[") and "](" in token:
@@ -212,6 +293,7 @@ def inline_md_to_runs(
                     bold=base_bold,
                     italic=base_italic,
                     hidden_white=hidden_white,
+                    print_friendly=print_friendly,
                 )
             )
         pos = match.end()
@@ -222,6 +304,7 @@ def inline_md_to_runs(
                 bold=base_bold,
                 italic=base_italic,
                 hidden_white=hidden_white,
+                print_friendly=print_friendly,
             )
         )
     return "".join(runs)
@@ -237,6 +320,7 @@ def make_paragraph(
     page_break_before: bool = False,
     bottom_border: bool = False,
     left_accent: bool = False,
+    print_friendly: bool = False,
 ) -> str:
     ppr_parts: list[str] = []
     if style:
@@ -257,37 +341,82 @@ def make_paragraph(
             '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="4" w:color="CCCCCC"/></w:pBdr>'
         )
     if left_accent:
-        ppr_parts.append(
-            '<w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="2E75B6"/></w:pBdr>'
-        )
-        ppr_parts.append('<w:shd w:val="clear" w:color="auto" w:fill="F4F8FC"/>')
+        if print_friendly:
+            ppr_parts.append(
+                '<w:pBdr><w:left w:val="single" w:sz="6" w:space="6" w:color="888888"/></w:pBdr>'
+            )
+        else:
+            ppr_parts.append(
+                '<w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="2E75B6"/></w:pBdr>'
+            )
+            ppr_parts.append('<w:shd w:val="clear" w:color="auto" w:fill="F4F8FC"/>')
     ppr = f"<w:pPr>{''.join(ppr_parts)}</w:pPr>" if ppr_parts else ""
     return f"<w:p>{ppr}{runs_xml}</w:p>"
 
 
-def make_table(rows: list[list[str]]) -> str:
+def _strip_md_for_width(text: str) -> str:
+    return re.sub(r"[*_`]", "", text).strip()
+
+
+def _compute_col_widths(rows: list[list[str]], total_width: int) -> list[int]:
+    """Compute proportional column widths (in dxa) so narrow index columns stay compact."""
+    num_cols = max(len(r) for r in rows)
+    if num_cols == 1:
+        return [total_width]
+    weights: list[float] = []
+    for c_idx in range(num_cols):
+        hdr = _strip_md_for_width(rows[0][c_idx]) if c_idx < len(rows[0]) else ""
+        body_vals = [_strip_md_for_width(r[c_idx]) for r in rows[1:] if c_idx < len(r)]
+        max_body = max((len(v) for v in body_vals), default=0)
+        # Treat blank write-in columns (empty or punctuation-only like "/") as wide answer columns
+        is_blank_col = bool(body_vals) and all(re.fullmatch(r"[\s/_.-]*", v) for v in body_vals)
+        if is_blank_col:
+            w = max(24.0, float(len(hdr)) + 4.0)
+        elif max(len(hdr), max_body) <= 4:
+            # Tiny index / number column (e.g., "Nr", "1".."50")
+            w = 4.5
+        else:
+            w = max(8.0, min(36.0, float(max(len(hdr), max_body)) + 2.0))
+        weights.append(w)
+
+    total_w = sum(weights) or 1.0
+    min_col = 520
+    widths = [max(min_col, int(round(total_width * (w / total_w)))) for w in weights]
+    diff = total_width - sum(widths)
+    if diff != 0:
+        widest = max(range(num_cols), key=lambda idx: widths[idx])
+        widths[widest] = max(min_col, widths[widest] + diff)
+    return widths
+
+
+def make_table(rows: list[list[str]], *, print_friendly: bool = False) -> str:
     if not rows:
         return ""
     num_cols = max(len(r) for r in rows)
-    col_width = max(1400, 9360 // max(1, num_cols))
+    total_width = 10440 if print_friendly else 9360
+    col_widths = _compute_col_widths(rows, total_width)
 
-    grid_xml = "".join(f'<w:gridCol w:w="{col_width}"/>' for _ in range(num_cols))
+    grid_xml = "".join(f'<w:gridCol w:w="{w}"/>' for w in col_widths)
+    outer_color = "888888" if print_friendly else "CCCCCC"
+    inner_color = "BBBBBB" if print_friendly else "DDDDDD"
+    pad_v = "32" if print_friendly else "80"
+    pad_h = "72" if print_friendly else "120"
     tbl_pr = (
         "<w:tblPr>"
-        '<w:tblW w:w="9360" w:type="dxa"/>'
+        f'<w:tblW w:w="{total_width}" w:type="dxa"/>'
         "<w:tblBorders>"
-        '<w:top w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/>'
-        '<w:left w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/>'
-        '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/>'
-        '<w:right w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/>'
-        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/>'
-        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/>'
+        f'<w:top w:val="single" w:sz="4" w:space="0" w:color="{outer_color}"/>'
+        f'<w:left w:val="single" w:sz="4" w:space="0" w:color="{outer_color}"/>'
+        f'<w:bottom w:val="single" w:sz="4" w:space="0" w:color="{outer_color}"/>'
+        f'<w:right w:val="single" w:sz="4" w:space="0" w:color="{outer_color}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{inner_color}"/>'
+        f'<w:insideV w:val="single" w:sz="4" w:space="0" w:color="{inner_color}"/>'
         "</w:tblBorders>"
         "<w:tblCellMar>"
-        '<w:top w:w="80" w:type="dxa"/>'
-        '<w:left w:w="120" w:type="dxa"/>'
-        '<w:bottom w:w="80" w:type="dxa"/>'
-        '<w:right w:w="120" w:type="dxa"/>'
+        f'<w:top w:w="{pad_v}" w:type="dxa"/>'
+        f'<w:left w:w="{pad_h}" w:type="dxa"/>'
+        f'<w:bottom w:w="{pad_v}" w:type="dxa"/>'
+        f'<w:right w:w="{pad_h}" w:type="dxa"/>'
         "</w:tblCellMar>"
         "</w:tblPr>"
     )
@@ -298,12 +427,23 @@ def make_table(rows: list[list[str]]) -> str:
         cells_xml: list[str] = []
         for c_idx in range(num_cols):
             cell_text = row[c_idx] if c_idx < len(row) else ""
-            shd = '<w:shd w:val="clear" w:color="auto" w:fill="E8F0FE"/>' if is_header else ""
-            tc_pr = f'<w:tcPr><w:tcW w:w="{col_width}" w:type="dxa"/>{shd}</w:tcPr>'
-            runs = inline_md_to_runs(cell_text, base_bold=is_header)
-            para = make_paragraph(runs, space_before=0, space_after=40)
+            if is_header:
+                if print_friendly:
+                    shd = '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="444444"/></w:tcBorders>'
+                else:
+                    shd = '<w:shd w:val="clear" w:color="auto" w:fill="E8F0FE"/>'
+            else:
+                shd = ""
+            tc_pr = f'<w:tcPr><w:tcW w:w="{col_widths[c_idx]}" w:type="dxa"/>{shd}</w:tcPr>'
+            runs = inline_md_to_runs(cell_text, base_bold=is_header, print_friendly=print_friendly)
+            para = make_paragraph(runs, space_before=0, space_after=0 if print_friendly else 40)
             cells_xml.append(f"<w:tc>{tc_pr}{para}</w:tc>")
-        tr_pr = "<w:trPr><w:tblHeader/></w:trPr>" if is_header else ""
+        if is_header:
+            tr_pr = "<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>"
+        elif print_friendly:
+            tr_pr = '<w:trPr><w:cantSplit/><w:trHeight w:val="260" w:hRule="atLeast"/></w:trPr>'
+        else:
+            tr_pr = ""
         tr_xml_list.append(f"<w:tr>{tr_pr}{''.join(cells_xml)}</w:tr>")
 
     return f"<w:tbl>{tbl_pr}<w:tblGrid>{grid_xml}</w:tblGrid>{''.join(tr_xml_list)}</w:tbl>"
@@ -326,7 +466,7 @@ def split_table_row(line: str) -> list[str]:
     return [c.strip() for c in stripped.split("|")]
 
 
-def markdown_to_document_xml(md_text: str) -> str:
+def markdown_to_document_xml(md_text: str, *, print_friendly: bool = False) -> str:
     lines = md_text.splitlines()
     blocks: list[str] = []
     i = 0
@@ -376,11 +516,12 @@ def markdown_to_document_xml(md_text: str) -> str:
             quote_text = stripped.lstrip(">").strip()
             blocks.append(
                 make_paragraph(
-                    inline_md_to_runs(quote_text),
-                    indent_left=320,
-                    space_before=60,
-                    space_after=100,
+                    inline_md_to_runs(quote_text, print_friendly=print_friendly),
+                    indent_left=200 if print_friendly else 320,
+                    space_before=30 if print_friendly else 60,
+                    space_after=50 if print_friendly else 100,
                     left_accent=True,
+                    print_friendly=print_friendly,
                 )
             )
             i += 1
@@ -416,8 +557,9 @@ def markdown_to_document_xml(md_text: str) -> str:
             while i < len(lines) and lines[i].strip().startswith("|"):
                 table_rows.append(split_table_row(lines[i]))
                 i += 1
-            blocks.append(make_table(table_rows))
-            blocks.append(make_paragraph("", space_before=0, space_after=80))
+            blocks.append(make_table(table_rows, print_friendly=print_friendly))
+            if not print_friendly:
+                blocks.append(make_paragraph("", space_before=0, space_after=80))
             continue
 
         # Numbered list item
@@ -487,18 +629,19 @@ def markdown_to_document_xml(md_text: str) -> str:
         # Regular paragraph
         blocks.append(
             make_paragraph(
-                inline_md_to_runs(stripped, hidden_white=in_answer_key),
-                space_after=40 if in_answer_key else None,
+                inline_md_to_runs(stripped, hidden_white=in_answer_key, print_friendly=print_friendly),
+                space_after=40 if in_answer_key else (30 if print_friendly else None),
             )
         )
         i += 1
 
     body = "\n".join(blocks)
+    margin = "720" if print_friendly else "1080"
     sect_pr = (
         "<w:sectPr>"
         '<w:pgSz w:w="12240" w:h="15840"/>'
-        '<w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" '
-        'w:header="720" w:footer="720" w:gutter="0"/>'
+        f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" '
+        'w:header="540" w:footer="540" w:gutter="0"/>'
         "</w:sectPr>"
     )
     return (
@@ -666,8 +809,10 @@ def write_docx_from_md_text(
     md_text: str,
     out_path: Path,
     if_unchanged: str | None = None,
+    *,
+    print_friendly: bool = False,
 ) -> Path:
-    doc_xml = markdown_to_document_xml(md_text)
+    doc_xml = markdown_to_document_xml(md_text, print_friendly=print_friendly)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     if if_unchanged is not None:
@@ -687,7 +832,7 @@ def write_docx_from_md_text(
             zf.writestr("[Content_Types].xml", CONTENT_TYPES_XML)
             zf.writestr("_rels/.rels", RELS_XML)
             zf.writestr("word/_rels/document.xml.rels", DOC_RELS_XML)
-            zf.writestr("word/styles.xml", STYLES_XML)
+            zf.writestr("word/styles.xml", STYLES_XML_PRINT if print_friendly else STYLES_XML)
             zf.writestr("word/document.xml", doc_xml)
 
         if if_unchanged is not None:
@@ -761,7 +906,12 @@ def cmd_write(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        write_docx_from_md_text(md_text, out_path, if_unchanged=args.if_unchanged)
+        write_docx_from_md_text(
+            md_text,
+            out_path,
+            if_unchanged=args.if_unchanged,
+            print_friendly=bool(getattr(args, "print_friendly", False)),
+        )
     except RuntimeError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
@@ -834,6 +984,11 @@ def main() -> int:
         "--force",
         action="store_true",
         help="Proceed with write even if Google Drive download wait times out",
+    )
+    p_write.add_argument(
+        "--print-friendly",
+        action="store_true",
+        help="Low-ink black-and-white compact layout (0.5 in margins, no colored shading, proportional columns)",
     )
     p_write.set_defaults(func=cmd_write)
 

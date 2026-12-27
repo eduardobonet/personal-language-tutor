@@ -43,7 +43,7 @@ Inside each `road_to_B1/<lang>/`:
 
 ## Anki Conventions
 
-- **One deck per language**: All cards for `<lang>` go into the deck configured in `road_to_B1/<lang>/anki/config.json` (e.g., `Dutch` for `nl`, `Italian` for `it`) and are organized using space-separated tags (e.g., `les1 perfectum irregular`).
+- **One parent deck per language (with optional subdecks via `#deck:`):** All cards for `<lang>` go into the parent deck configured in `road_to_B1/<lang>/anki/config.json` (e.g., `Dutch` for `nl`, `Italian` for `it`), organized with space-separated tags (e.g., `les1 perfectum irregular`). Focused sprint sets may target a child subdeck using an optional `#deck:Dutch::<Subdeck>` CSV header (or `--deck` on `anki_sync.py push`); Anki still includes all subdecks when reviewing or inspecting the parent deck.
 - **CSV formats (2 supported note types)**:
   1. **`Dutch Multi-Context` (preferred for reusable items/verbs & personal vocab across languages — prevents phrase-memorization):**
      ```csv

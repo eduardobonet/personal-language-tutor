@@ -84,6 +84,19 @@ class TestAnkiSync(unittest.TestCase):
             self.assertFalse(ok_dup)
             self.assertTrue(any("duplicate Item" in e for e in errs_dup))
 
+            # Optional #deck: subdeck header is parsed cleanly
+            subdeck_csv = root / "subdeck.csv"
+            subdeck_csv.write_text(
+                "#separator:comma\n#html:false\n#notetype:Cloze\n#deck:Dutch::Irregular Verbs\n#tags column:3\n"
+                '"schrijven (to write) -> {{c1::schreef · heeft geschreven::imperfectum + perfectum}}","ij -> ee -> e",top50-irregular\n',
+                encoding="utf-8",
+            )
+            headers_sub, cards_sub = anki_sync.parse_anki_csv(subdeck_csv)
+            self.assertEqual(headers_sub.get("deck"), "Dutch::Irregular Verbs")
+            self.assertEqual(len(cards_sub), 1)
+            ok_sub, errs_sub = anki_sync.validate_csv_files([subdeck_csv])
+            self.assertTrue(ok_sub, errs_sub)
+
     def test_summarize_tag_mastery_sorting(self) -> None:
         notes = [
             {"noteId": 1, "tags": ["les1", "bijzin"]},
@@ -161,6 +174,35 @@ class TestAnkiSync(unittest.TestCase):
 
 
 class TestDocxTools(unittest.TestCase):
+    def test_print_friendly_low_ink_and_proportional_columns(self) -> None:
+        md = (
+            "# Overzicht\n\n"
+            "> Tip: gebruik `?` bij twijfel.\n\n"
+            "| Nr | Infinitief | Engels | Imperfectum | Perfectum |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| 1 | **blijven** | to stay, remain |  |  |\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "print.docx"
+            docx_tools.write_docx_from_md_text(md, out, print_friendly=True)
+            with zipfile.ZipFile(out, "r") as zf:
+                doc_xml = zf.read("word/document.xml").decode("utf-8")
+                styles_xml = zf.read("word/styles.xml").decode("utf-8")
+            # Low-ink: no blue header fill, no blue callout fill, no blue code shading
+            self.assertNotIn("E8F0FE", doc_xml)
+            self.assertNotIn("F4F8FC", doc_xml)
+            self.assertNotIn("EEF4FA", doc_xml)
+            self.assertNotIn("1F4E79", styles_xml)
+            self.assertNotIn("2E75B6", styles_xml)
+            # Compact 0.5" margins
+            self.assertIn('w:top="720"', doc_xml)
+            # Proportional columns: Nr column should be much narrower than blank write-in columns
+            widths = [int(w) for w in re.findall(r'<w:gridCol w:w="(\d+)"/>', doc_xml)]
+            self.assertEqual(len(widths), 5)
+            self.assertLess(widths[0], 900)
+            self.assertGreater(widths[3], 2400)
+            self.assertGreater(widths[4], 2400)
+
     def test_roundtrip_and_sync_guards(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

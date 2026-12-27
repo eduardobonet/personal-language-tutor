@@ -882,7 +882,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
 def cmd_push(args: argparse.Namespace) -> int:
     cfg = load_config()
     manifest = load_manifest()
-    deck = args.deck or cfg["deck"]
+    default_deck = args.deck or cfg["deck"]
     cloze_notetype = cfg["notetype"]
 
     if args.all:
@@ -923,8 +923,10 @@ def cmd_push(args: argparse.Namespace) -> int:
         mc_status = ensure_multicontext_model(update_existing=args.update_template)
         if mc_status != "exists":
             print(f"Note type '{MULTICONTEXT_NOTETYPE}': {mc_status}")
+    created_decks: set[str] = set()
     if not args.dry_run:
-        anki_invoke("createDeck", {"deck": deck})
+        anki_invoke("createDeck", {"deck": default_deck})
+        created_decks.add(default_deck)
 
     total_added = 0
     total_updated = 0
@@ -932,6 +934,10 @@ def cmd_push(args: argparse.Namespace) -> int:
     total_unchanged = 0
 
     for path, headers, cards in parsed_files:
+        file_deck = args.deck or headers.get("deck") or default_deck
+        if not args.dry_run and file_deck not in created_decks:
+            anki_invoke("createDeck", {"deck": file_deck})
+            created_decks.add(file_deck)
         is_mc = is_multicontext_notetype(headers.get("notetype", ""))
         target_notetype = MULTICONTEXT_NOTETYPE if is_mc else cloze_notetype
         entry = manifest.setdefault("sets", {}).setdefault(
@@ -957,7 +963,7 @@ def cmd_push(args: argparse.Namespace) -> int:
                         if cur_txt:
                             tracked_by_sentence[sentence_key(cur_txt)] = (id_to_mkey[tnid], tnid)
 
-        print(f"\nProcessing {path.name} ({target_notetype}) -> deck '{deck}' ({len(cards)} items):")
+        print(f"\nProcessing {path.name} ({target_notetype}) -> deck '{file_deck}' ({len(cards)} items):")
         for card in cards:
             tags = card["tags"]
             if is_mc:
@@ -1037,7 +1043,7 @@ def cmd_push(args: argparse.Namespace) -> int:
                     "addNote",
                     {
                         "note": {
-                            "deckName": deck,
+                            "deckName": file_deck,
                             "modelName": target_notetype,
                             "fields": fields,
                             "tags": tags,
