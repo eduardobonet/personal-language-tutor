@@ -52,6 +52,7 @@
       id: "",
       title: "",
       lesson: "",
+      theme: "",
       type: "worksheet",
       round: 1,
       status: "open",
@@ -381,6 +382,7 @@
     out.push("id: " + (meta.id || "worksheet"));
     out.push("title: " + (meta.title || meta.id || "Worksheet"));
     if (meta.lesson) out.push("lesson: " + meta.lesson);
+    if (meta.theme) out.push("theme: " + meta.theme);
     out.push("type: " + (meta.type || "worksheet"));
     out.push("round: " + roundNum);
     out.push("status: " + nextStatus);
@@ -490,6 +492,200 @@
     });
   }
 
+  var WORKSHEET_STATUS_ORDER = {
+    feedback: 0,
+    in_progress: 1,
+    open: 2,
+    graded_pending: 3,
+    submitted: 4,
+    done: 5
+  };
+
+  function prettifyGroupSlug(slug) {
+    return String(slug || "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\b[a-z]/g, function(ch) { return ch.toUpperCase(); });
+  }
+
+  function deriveWorksheetGroup(entry) {
+    var meta = (entry && entry.meta) || {};
+    var file = (entry && entry.file) || {};
+    var theme = String(meta.theme || meta.group || "").trim();
+    var type = String(meta.type || "").trim().toLowerCase();
+    var lessonRaw = String(meta.lesson || "").trim();
+    var idOrName = String(meta.id || file.name || "").trim();
+
+    if (type === "checkpoint" || /^checkpoint/i.test(lessonRaw) || /^checkpoint/i.test(idOrName)) {
+      return {
+        key: "checkpoints",
+        label: "Checkpoints",
+        stripPrefix: "Checkpoints",
+        theme: "",
+        kind: "checkpoint",
+        lessonNum: 0
+      };
+    }
+
+    var lesMatch = lessonRaw.match(/^(les|lesson|lezione|leccion|leçon|lektion)\s*0*(\d+)$/i)
+      || idOrName.match(/^(les|lesson|lezione|leccion|leçon|lektion)0*(\d+)(?:[_-]|$)/i);
+    if (lesMatch) {
+      var prefix = lesMatch[1].charAt(0).toUpperCase() + lesMatch[1].slice(1).toLowerCase();
+      var num = parseInt(lesMatch[2], 10) || 0;
+      var baseLabel = prefix + " " + num;
+      return {
+        key: "lesson:" + prefix.toLowerCase() + ":" + num,
+        label: baseLabel,
+        stripPrefix: baseLabel,
+        theme: theme,
+        kind: "lesson",
+        lessonNum: num
+      };
+    }
+
+    if (theme) {
+      return {
+        key: "theme:" + theme.toLowerCase(),
+        label: theme,
+        stripPrefix: theme,
+        theme: "",
+        kind: "theme",
+        lessonNum: 0
+      };
+    }
+
+    if (lessonRaw) {
+      return {
+        key: "theme:" + lessonRaw.toLowerCase(),
+        label: prettifyGroupSlug(lessonRaw),
+        stripPrefix: prettifyGroupSlug(lessonRaw),
+        theme: "",
+        kind: "theme",
+        lessonNum: 0,
+        inferLabelFromTitles: true
+      };
+    }
+
+    return {
+      key: "other",
+      label: "Other",
+      stripPrefix: "",
+      theme: "",
+      kind: "other",
+      lessonNum: 0
+    };
+  }
+
+  function stripGroupPrefixFromTitle(title, groupLabel) {
+    var t = String(title || "").trim();
+    var g = String(groupLabel || "").trim();
+    if (!t || !g) return t;
+    var escaped = g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    var re = new RegExp("^" + escaped + "\\s*(?:[\u2014\u2013:-]+)\\s*", "i");
+    var stripped = t.replace(re, "").trim();
+    return stripped || t;
+  }
+
+  function inferSharedThemeTitle(entries, fallbackLabel) {
+    var prefixes = [];
+    (entries || []).forEach(function(e) {
+      var t = String((e && e.meta && e.meta.title) || "").trim();
+      var m = t.match(/^(.+?)\s+(?:[\u2014\u2013-])\s+.+$/);
+      if (m && m[1].trim().length >= 3) {
+        prefixes.push(m[1].trim());
+      }
+    });
+    if (!prefixes.length) return fallbackLabel;
+    var first = prefixes[0];
+    var allSame = prefixes.every(function(p) { return p.toLowerCase() === first.toLowerCase(); });
+    return allSame ? first : fallbackLabel;
+  }
+
+  function groupWorksheets(entries, nowMs) {
+    var byKey = {};
+    var groups = [];
+
+    (entries || []).forEach(function(entry) {
+      var info = deriveWorksheetGroup(entry);
+      var g = byKey[info.key];
+      if (!g) {
+        g = {
+          key: info.key,
+          label: info.label,
+          stripPrefix: info.stripPrefix || info.label,
+          theme: info.theme || "",
+          kind: info.kind,
+          lessonNum: info.lessonNum,
+          inferLabelFromTitles: !!info.inferLabelFromTitles,
+          entries: [],
+          total: 0,
+          doneCount: 0,
+          incompleteCount: 0,
+          feedbackCount: 0,
+          lockedCount: 0,
+          submittedCount: 0,
+          latestModMs: 0,
+          allDone: false,
+          defaultOpen: true
+        };
+        byKey[info.key] = g;
+        groups.push(g);
+      } else if (!g.theme && info.theme) {
+        g.theme = info.theme;
+      }
+      g.entries.push(entry);
+      var st = effectiveWorksheetStatus(entry && entry.meta, nowMs);
+      g.total += 1;
+      if (st === "done") g.doneCount += 1;
+      else g.incompleteCount += 1;
+      if (st === "feedback") g.feedbackCount += 1;
+      if (st === "graded_pending") g.lockedCount += 1;
+      if (st === "submitted") g.submittedCount += 1;
+      var modMs = entry && entry.file && entry.file.modifiedTime ? Date.parse(entry.file.modifiedTime) : 0;
+      if (!isNaN(modMs) && modMs > g.latestModMs) g.latestModMs = modMs;
+    });
+
+    groups.forEach(function(g) {
+      if (g.inferLabelFromTitles) {
+        g.label = inferSharedThemeTitle(g.entries, g.label);
+        g.stripPrefix = g.label;
+      } else if (g.kind === "lesson" && g.theme) {
+        g.label = g.label + " \u2014 " + g.theme;
+      }
+      delete g.inferLabelFromTitles;
+      g.allDone = g.total > 0 && g.doneCount === g.total;
+      g.defaultOpen = !g.allDone;
+
+      g.entries.sort(function(a, b) {
+        var sa = effectiveWorksheetStatus(a && a.meta, nowMs);
+        var sb = effectiveWorksheetStatus(b && b.meta, nowMs);
+        var oa = sa in WORKSHEET_STATUS_ORDER ? WORKSHEET_STATUS_ORDER[sa] : 9;
+        var ob = sb in WORKSHEET_STATUS_ORDER ? WORKSHEET_STATUS_ORDER[sb] : 9;
+        if (oa !== ob) return oa - ob;
+        var ta = String((a && a.meta && a.meta.title) || (a && a.file && a.file.name) || "");
+        var tb = String((b && b.meta && b.meta.title) || (b && b.file && b.file.name) || "");
+        return ta.localeCompare(tb, undefined, { numeric: true, sensitivity: "base" });
+      });
+    });
+
+    groups.sort(function(a, b) {
+      if (a.allDone !== b.allDone) return a.allDone ? 1 : -1;
+      if (!a.allDone) {
+        var aFb = a.feedbackCount > 0 ? 1 : 0;
+        var bFb = b.feedbackCount > 0 ? 1 : 0;
+        if (aFb !== bFb) return bFb - aFb;
+      }
+      if (a.kind === "lesson" && b.kind === "lesson" && a.lessonNum !== b.lessonNum) {
+        return b.lessonNum - a.lessonNum;
+      }
+      if (b.latestModMs !== a.latestModMs) return b.latestModMs - a.latestModMs;
+      return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+    });
+
+    return groups;
+  }
+
   /* Decide whether an offline localStorage buffer should override the Drive file.
    * Drive is ALWAYS the single source of truth:
    *  - If Drive status is "submitted" or "done", never apply stale local edits.
@@ -543,6 +739,7 @@
     var savePromise = null;
     var submitting = false;
     var reviewingFiles = {};
+    var groupOpenState = {};
     var openRequestSeq = 0;
     var answers = {};
     var unsure = {};
@@ -597,8 +794,12 @@
       if (draftStatusEl) draftStatusEl.textContent = msg || "";
     }
 
+    function hasDriveFile() {
+      return !!(activeDoc && activeDoc.fields.length > 0 && activeSource && !activeSource.isDemo && activeSource.fileId);
+    }
+
     function canSyncDrive() {
-      return !!(activeDoc && activeDoc.fields.length > 0 && activeSource && !activeSource.isDemo && activeSource.fileId && app.isConnected());
+      return !!(hasDriveFile() && app.isConnected());
     }
 
     function formatClockNow() {
@@ -652,8 +853,9 @@
       if (!activeDoc || !activeDoc.fields.length || !isEditingMode || submitting) return false;
       saveLocalBuffer();
       var c = countAnswered(activeDoc, answers);
-      if (!canSyncDrive()) {
-        dirty = false;
+      var canAttemptDrive = manual ? hasDriveFile() : canSyncDrive();
+      if (!canAttemptDrive) {
+        if (!hasDriveFile()) dirty = false;
         if (manual) {
           setDraftStatus("Saved in this browser (" + c.done + "/" + c.total + ") \u2713 \u2014 sign in to Drive to sync across devices.");
         }
@@ -817,9 +1019,10 @@
         formBadge.className = "badge-sm badge-new";
       }
 
+      var isDriveSheet = !!(activeSource && !activeSource.isDemo && activeSource.fileId);
       if (reviewBtn) {
         var isReviewing = !!(activeSource && activeSource.fileId && reviewingFiles[activeSource.fileId]);
-        reviewBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode && canSyncDrive() && app.getGraderUrl && app.getGraderUrl()));
+        reviewBtn.classList.toggle("hidden", !(st === "submitted" && hasFields && !isEditingMode && isDriveSheet && app.getGraderUrl && app.getGraderUrl()));
         reviewBtn.disabled = isReviewing;
         reviewBtn.textContent = isReviewing ? "Reviewing..." : "Review with AI";
       }
@@ -828,14 +1031,14 @@
       if (actionRow) actionRow.classList.toggle("hidden", !(hasFields && isEditingMode));
       if (saveBtn) {
         saveBtn.disabled = false;
-        saveBtn.textContent = canSyncDrive() ? "Save Progress" : "Save Locally";
+        saveBtn.textContent = isDriveSheet ? "Save Progress" : "Save Locally";
       }
       submitBtn.classList.toggle("hidden", !(hasFields && isEditingMode));
       submitBtn.disabled = false;
-      submitBtn.textContent = activeSource.isDemo || !app.isConnected()
-        ? ("Download Round " + round + " (.md)")
-        : ("Submit Round " + round);
-      downloadMdBtn.classList.toggle("hidden", !(hasFields && isEditingMode) || activeSource.isDemo || !app.isConnected());
+      submitBtn.textContent = isDriveSheet
+        ? ("Submit Round " + round)
+        : ("Download Round " + round + " (.md)");
+      downloadMdBtn.classList.toggle("hidden", !(hasFields && isEditingMode) || !isDriveSheet);
     }
 
     function openWorksheet(mdText, sourceInfo) {
@@ -1047,6 +1250,21 @@
       }
     }
 
+    function isTokenStateError(err) {
+      var msg = String((err && err.message) || err || "").toLowerCase();
+      if (!msg) return false;
+      if (msg.indexOf("cancel") !== -1 || msg.indexOf("pop-up blocked") !== -1 || msg.indexOf("popup_failed_to_open") !== -1) {
+        return false;
+      }
+      return /\b401\b/.test(msg) ||
+        msg.indexOf("invalid_token") !== -1 ||
+        msg.indexOf("invalid credentials") !== -1 ||
+        msg.indexOf("unauthenticated") !== -1 ||
+        msg.indexOf("unauthorized") !== -1 ||
+        msg.indexOf("token") !== -1 ||
+        msg.indexOf("expired") !== -1;
+    }
+
     async function triggerAutoReview(fileId, round, fileName) {
       var graderUrl = (app.getGraderUrl ? app.getGraderUrl() : "").replace(/\/+$/, "");
       if (!graderUrl || !isAllowedGraderUrl(graderUrl) || !fileId || !app.getAccessToken) return false;
@@ -1064,14 +1282,20 @@
       }
       try {
         var tok = await app.getAccessToken();
-        var resp = await fetch(graderUrl + "/review", {
+        var reviewOpts = {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + tok
           },
           body: JSON.stringify({ fileId: fileId, lang: app.getLang() })
-        });
+        };
+        var resp = await fetch(graderUrl + "/review", reviewOpts);
+        if (resp.status === 401 && app.refreshAccessToken) {
+          tok = await app.refreshAccessToken();
+          reviewOpts.headers.Authorization = "Bearer " + tok;
+          resp = await fetch(graderUrl + "/review", reviewOpts);
+        }
         var data = await resp.json().catch(function() { return {}; });
         if (!resp.ok || !data.ok) {
           throw new Error(data.error || ("HTTP " + resp.status));
@@ -1144,7 +1368,8 @@
       var mdOut = serializeWorksheetMarkdown(doc, answers, unsure, "submit", nowIso);
       var filename = (source && source.name) || (baseWorksheetId(doc) + ".md");
 
-      if (forceDownload || source.isDemo || !app.isConnected() || !fileId) {
+      var isDriveSheet = !!(source && !source.isDemo && fileId);
+      if (forceDownload || !isDriveSheet) {
         downloadMd(filename, mdOut);
         submitOk.textContent = "Downloaded " + filename + " \u2713";
         submitOk.classList.remove("hidden");
@@ -1160,10 +1385,27 @@
       submitBtn.textContent = "Submitting...";
       var submittedOk = false;
       try {
+        if (!app.isConnected() && (app.refreshAccessToken || app.getAccessToken)) {
+          submitBtn.textContent = "Refreshing sign-in...";
+          await (app.refreshAccessToken ? app.refreshAccessToken() : app.getAccessToken());
+          submitBtn.textContent = "Submitting...";
+        }
         if (savePromise) {
           try { await savePromise; } catch (_) {}
         }
-        var res = await patchDriveWorksheet(fileId, mdOut);
+        var res;
+        try {
+          res = await patchDriveWorksheet(fileId, mdOut);
+        } catch (patchErr) {
+          if (isTokenStateError(patchErr) && (app.refreshAccessToken || app.getAccessToken)) {
+            submitBtn.textContent = "Refreshing sign-in...";
+            await (app.refreshAccessToken ? app.refreshAccessToken() : app.getAccessToken());
+            submitBtn.textContent = "Submitting...";
+            res = await patchDriveWorksheet(fileId, mdOut);
+          } else {
+            throw patchErr;
+          }
+        }
         var submittedDoc = parseWorksheetMarkdown(mdOut);
         if (res && res.modifiedTime) {
           source.modifiedTime = res.modifiedTime;
@@ -1253,88 +1495,154 @@
 
         // Load live frontmatter metadata in parallel (cached by fileId + modifiedTime)
         var metas = await Promise.all(wsFiles.map(loadFileMeta));
-        var entries = sortWorksheets(wsFiles.map(function(f, idx) {
+        var rawEntries = wsFiles.map(function(f, idx) {
           return { file: f, meta: metas[idx] || {} };
-        }));
-        var incompleteCount = 0;
-        var completedCount = 0;
-        entries.forEach(function(e) {
-          if (effectiveWorksheetStatus(e.meta) === "done") completedCount += 1;
-          else incompleteCount += 1;
         });
-        var renderedCompletedHeader = false;
+        var groups = groupWorksheets(rawEntries);
+        var listSummary = wsFiles.length + " worksheet(s) across " + groups.length + " group(s):";
 
-        entries.forEach(function(entry) {
-          var f = entry.file;
-          var meta = entry.meta || {};
-          var st = effectiveWorksheetStatus(meta);
-          var round = parseInt(meta.round || 1, 10) || 1;
-          var ans = meta.answered || "";
-          var title = meta.title || f.name.replace(/\.md$/i, "").replace(/_/g, " ");
-          var modDate = f.modifiedTime ? f.modifiedTime.slice(0, 10) : "";
+        groups.forEach(function(group) {
+          var stateKey = app.getLang() + ":" + group.key;
+          var isOpen = Object.prototype.hasOwnProperty.call(groupOpenState, stateKey)
+            ? groupOpenState[stateKey]
+            : group.defaultOpen;
 
-          if (st === "done" && incompleteCount > 0 && !renderedCompletedHeader) {
-            renderedCompletedHeader = true;
-            var hdr = document.createElement("div");
-            hdr.className = "note-text";
-            hdr.style.cssText = "font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin:12px 0 4px;padding-top:8px;border-top:1px solid var(--border);";
-            hdr.textContent = "Completed (" + completedCount + ")";
-            listEl.appendChild(hdr);
-          }
-
-          var badgeText = "NEW";
-          var badgeClass = "badge-new";
-          var subLabel = modDate;
-
-          if (st === "done") {
-            badgeText = "DONE \u2713";
-            badgeClass = "badge-done";
-            subLabel = "Completed \u00b7 " + modDate;
-          } else if (st === "graded_pending") {
-            badgeText = "LOCKED";
-            badgeClass = "badge-done";
-            subLabel = "Graded \u00b7 feedback unlocks at " + formatReleaseClock(meta.feedback_release_at);
-          } else if (st === "feedback") {
-            feedbackCount += 1;
-            badgeText = "FEEDBACK \u00b7 R" + round;
-            badgeClass = "badge-due";
-            subLabel = ans && !ans.startsWith("0/")
-              ? ("In progress (" + ans + ") \u2014 continue Round " + round)
-              : ("Agent added feedback \u2014 tap for Round " + round);
-          } else if (st === "in_progress") {
-            badgeText = ans ? ("IN PROGRESS \u00b7 " + ans) : "IN PROGRESS";
-            badgeClass = "badge-due";
-            subLabel = "Saved " + modDate + " \u2014 tap to continue";
-          } else if (st === "submitted") {
-            badgeText = ans ? ("SUBMITTED R" + round + " \u00b7 " + ans) : ("SUBMITTED R" + round);
-            badgeClass = "badge-done";
-            subLabel = "Waiting for agent review \u00b7 " + modDate;
-          }
-
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "drill-item";
-          btn.innerHTML = '<div class="drill-item-top"><span class="drill-item-name"></span><span class="badge-sm"></span></div><div class="drill-item-meta"></div>';
-          btn.querySelector(".drill-item-name").textContent = title;
-          var bEl = btn.querySelector(".badge-sm");
-          bEl.textContent = badgeText;
-          bEl.className = "badge-sm " + badgeClass;
-          btn.querySelector(".drill-item-meta").textContent = subLabel;
-          btn.addEventListener("click", async function() {
-            var reqId = ++openRequestSeq;
-            statusEl.textContent = "Opening " + f.name + "...";
-            try {
-              var fResp = await app.driveFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(f.id) + "?alt=media");
-              var txt = await fResp.text();
-              if (reqId !== openRequestSeq) return;
-              openWorksheet(txt, { isDemo: false, fileId: f.id, name: f.name, modifiedTime: f.modifiedTime });
-              statusEl.textContent = wsFiles.length + " worksheet(s) in road_to_B1/" + app.getLang() + "/worksheets/:";
-            } catch (err) {
-              if (reqId !== openRequestSeq) return;
-              statusEl.textContent = "Failed to open worksheet: " + err.message;
-            }
+          var details = document.createElement("details");
+          details.className = "ws-group" + (group.allDone ? " ws-group-done" : "");
+          if (isOpen) details.open = true;
+          details.addEventListener("toggle", function() {
+            groupOpenState[stateKey] = details.open;
           });
-          listEl.appendChild(btn);
+
+          var summary = document.createElement("summary");
+          summary.className = "ws-group-head";
+
+          var left = document.createElement("div");
+          left.className = "ws-group-left";
+
+          var chev = document.createElement("span");
+          chev.className = "ws-group-chevron";
+          chev.textContent = "\u25b8";
+          left.appendChild(chev);
+
+          var gTitle = document.createElement("span");
+          gTitle.className = "ws-group-title";
+          gTitle.textContent = group.label;
+          left.appendChild(gTitle);
+
+          if (group.feedbackCount > 0) {
+            var fbPill = document.createElement("span");
+            fbPill.className = "badge-sm badge-due";
+            fbPill.textContent = group.feedbackCount + " feedback";
+            left.appendChild(fbPill);
+          } else if (group.lockedCount > 0) {
+            var lkPill = document.createElement("span");
+            lkPill.className = "badge-sm badge-done";
+            lkPill.textContent = group.lockedCount + " locked";
+            left.appendChild(lkPill);
+          } else if (group.submittedCount > 0) {
+            var subPill = document.createElement("span");
+            subPill.className = "badge-sm badge-done";
+            subPill.textContent = group.submittedCount + " submitted";
+            left.appendChild(subPill);
+          }
+
+          var right = document.createElement("div");
+          right.className = "ws-group-right";
+
+          var cnt = document.createElement("span");
+          cnt.className = "ws-group-count" + (group.allDone ? " all-done" : "");
+          cnt.textContent = group.allDone
+            ? (group.doneCount + " / " + group.total + " \u2713")
+            : (group.doneCount + " / " + group.total + " done");
+          right.appendChild(cnt);
+
+          var bar = document.createElement("span");
+          bar.className = "ws-group-bar";
+          var fill = document.createElement("span");
+          fill.className = "ws-group-fill" + (group.allDone ? " all-done" : "");
+          var pct = group.total > 0 ? Math.round((group.doneCount / group.total) * 100) : 0;
+          fill.style.width = pct + "%";
+          bar.appendChild(fill);
+          right.appendChild(bar);
+
+          summary.appendChild(left);
+          summary.appendChild(right);
+          details.appendChild(summary);
+
+          var body = document.createElement("div");
+          body.className = "ws-group-body";
+          var grid = document.createElement("div");
+          grid.className = "ws-list-grid";
+
+          group.entries.forEach(function(entry) {
+            var f = entry.file;
+            var meta = entry.meta || {};
+            var st = effectiveWorksheetStatus(meta);
+            var round = parseInt(meta.round || 1, 10) || 1;
+            var ans = meta.answered || "";
+            var rawTitle = meta.title || f.name.replace(/\.md$/i, "").replace(/_/g, " ");
+            var title = stripGroupPrefixFromTitle(rawTitle, group.stripPrefix || group.label);
+            var modDate = f.modifiedTime ? f.modifiedTime.slice(0, 10) : "";
+
+            var badgeText = "NEW";
+            var badgeClass = "badge-new";
+            var subLabel = modDate;
+
+            if (st === "done") {
+              badgeText = "DONE \u2713";
+              badgeClass = "badge-done";
+              subLabel = "Completed \u00b7 " + modDate;
+            } else if (st === "graded_pending") {
+              badgeText = "LOCKED";
+              badgeClass = "badge-done";
+              subLabel = "Graded \u00b7 feedback unlocks at " + formatReleaseClock(meta.feedback_release_at);
+            } else if (st === "feedback") {
+              feedbackCount += 1;
+              badgeText = "FEEDBACK \u00b7 R" + round;
+              badgeClass = "badge-due";
+              subLabel = ans && !ans.startsWith("0/")
+                ? ("In progress (" + ans + ") \u2014 continue Round " + round)
+                : ("Agent added feedback \u2014 tap for Round " + round);
+            } else if (st === "in_progress") {
+              badgeText = ans ? ("IN PROGRESS \u00b7 " + ans) : "IN PROGRESS";
+              badgeClass = "badge-due";
+              subLabel = "Saved " + modDate + " \u2014 tap to continue";
+            } else if (st === "submitted") {
+              badgeText = ans ? ("SUBMITTED R" + round + " \u00b7 " + ans) : ("SUBMITTED R" + round);
+              badgeClass = "badge-done";
+              subLabel = "Waiting for agent review \u00b7 " + modDate;
+            }
+
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "drill-item" + (st === "done" && !group.allDone ? " ws-card-done" : "");
+            btn.innerHTML = '<div class="drill-item-top"><span class="drill-item-name"></span><span class="badge-sm"></span></div><div class="drill-item-meta"></div>';
+            btn.querySelector(".drill-item-name").textContent = title;
+            var bEl = btn.querySelector(".badge-sm");
+            bEl.textContent = badgeText;
+            bEl.className = "badge-sm " + badgeClass;
+            btn.querySelector(".drill-item-meta").textContent = subLabel;
+            btn.addEventListener("click", async function() {
+              var reqId = ++openRequestSeq;
+              statusEl.textContent = "Opening " + f.name + "...";
+              try {
+                var fResp = await app.driveFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(f.id) + "?alt=media");
+                var txt = await fResp.text();
+                if (reqId !== openRequestSeq) return;
+                openWorksheet(txt, { isDemo: false, fileId: f.id, name: f.name, modifiedTime: f.modifiedTime });
+                statusEl.textContent = listSummary;
+              } catch (err) {
+                if (reqId !== openRequestSeq) return;
+                statusEl.textContent = "Failed to open worksheet: " + err.message;
+              }
+            });
+            grid.appendChild(btn);
+          });
+
+          body.appendChild(grid);
+          details.appendChild(body);
+          listEl.appendChild(details);
         });
 
         if (navBadge) {
@@ -1345,7 +1653,7 @@
             navBadge.classList.add("hidden");
           }
         }
-        statusEl.textContent = wsFiles.length + " worksheet(s) in road_to_B1/" + app.getLang() + "/worksheets/:";
+        statusEl.textContent = listSummary;
       } catch (err) {
         statusEl.textContent = "Error loading worksheets: " + err.message;
       }
@@ -1427,6 +1735,9 @@
     buildSubmissionMarkdown: buildSubmissionMarkdown,
     shouldUseLocalOfflineDraft: shouldUseLocalOfflineDraft,
     sortWorksheets: sortWorksheets,
+    deriveWorksheetGroup: deriveWorksheetGroup,
+    stripGroupPrefixFromTitle: stripGroupPrefixFromTitle,
+    groupWorksheets: groupWorksheets,
     initPracticeUI: initPracticeUI
   };
 });

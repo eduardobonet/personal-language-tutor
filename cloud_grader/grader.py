@@ -46,6 +46,7 @@ def parse_frontmatter(md_text: str) -> tuple[dict[str, Any], str]:
         "id": "",
         "title": "",
         "lesson": "",
+        "theme": "",
         "type": "worksheet",
         "round": 1,
         "status": "open",
@@ -505,6 +506,8 @@ def apply_grading_to_worksheet(
     ]
     if meta.get("lesson"):
         fm_lines.append(f"lesson: {meta['lesson']}")
+    if meta.get("theme"):
+        fm_lines.append(f"theme: {meta['theme']}")
     fm_lines.append(f"type: {meta.get('type') or 'worksheet'}")
     fm_lines.append(f"round: {next_round}")
     fm_lines.append(f"status: {next_status}")

@@ -924,6 +924,283 @@ class TestDuetWebPWA(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("BACKGROUND REVIEW GUARD OK", res.stdout)
 
+    def test_practice_submit_and_save_with_expired_token_in_node(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        practice_js = DOCS_DUET_DIR / "practice.js"
+        harness = f"""
+        const P = require({json.dumps(str(practice_js))});
+        let downloadedFiles = [];
+        function makeEl(tag, hidden = false) {{
+          const classes = new Set(hidden ? ["hidden"] : []);
+          const listeners = {{}};
+          const el = {{
+            tagName: tag.toUpperCase(),
+            textContent: "",
+            innerHTML: "",
+            className: "",
+            disabled: false,
+            value: "",
+            checked: false,
+            href: "",
+            download: "",
+            classList: {{
+              add: (c) => classes.add(c),
+              remove: (c) => classes.delete(c),
+              toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+              contains: (c) => classes.has(c)
+            }},
+            style: {{}},
+            children: [],
+            appendChild(child) {{ this.children.push(child); return child; }},
+            addEventListener(ev, fn) {{ (listeners[ev] = listeners[ev] || []).push(fn); }},
+            dispatch(ev) {{ return Promise.all((listeners[ev] || []).map((fn) => fn({{ target: el }}))); }},
+            click() {{ if (this.download) downloadedFiles.push(this.download); }},
+            querySelector() {{ return makeEl("span"); }},
+            querySelectorAll() {{ return []; }}
+          }};
+          return el;
+        }}
+        const ids = {{
+          "practice-list-view": makeEl("div", false),
+          "practice-form-view": makeEl("div", true),
+          "practice-status": makeEl("div"),
+          "practice-list": makeEl("div"),
+          "practice-refresh-btn": makeEl("button"),
+          "practice-sample-btn": makeEl("button"),
+          "practice-back-btn": makeEl("button"),
+          "practice-review-btn": makeEl("button", true),
+          "practice-edit-btn": makeEl("button", true),
+          "practice-form-title": makeEl("h2"),
+          "practice-form-badge": makeEl("span"),
+          "practice-form-progress": makeEl("div"),
+          "practice-draft-status": makeEl("div"),
+          "practice-form-body": makeEl("div"),
+          "practice-save-top-btn": makeEl("button"),
+          "practice-save-btn": makeEl("button"),
+          "practice-action-row": makeEl("div"),
+          "practice-submit-btn": makeEl("button"),
+          "practice-download-btn": makeEl("button"),
+          "practice-submit-ok": makeEl("div", true),
+          "practice-submit-err": makeEl("div", true),
+          "practice-nav-badge": makeEl("span", true)
+        }};
+        const store = {{}};
+        global.localStorage = {{
+          getItem: (k) => (k in store ? store[k] : null),
+          setItem: (k, v) => {{ store[k] = String(v); }},
+          removeItem: (k) => {{ delete store[k]; }}
+        }};
+        global.document = {{
+          visibilityState: "visible",
+          getElementById: (id) => ids[id] || null,
+          createElement: (tag) => makeEl(tag),
+          addEventListener: () => {{}}
+        }};
+        global.window = {{ confirm: () => true, scrollTo: () => {{}} }};
+        global.URL.createObjectURL = () => "blob:mock";
+        global.Blob = function(parts) {{ this.parts = parts; }};
+
+        const sheetMd = "---\\nid: les07_3\\ntitle: Les 7\\nround: 1\\nstatus: open\\n---\\n1. Vraag\\n[[input:q1]]\\n[[draft:q1]]\\nZij weten goed hoe zij met stress moeten omgaan\\n[[/draft]]\\n";
+        let connected = true;
+        let drivePatches = [];
+        let refreshCalls = 0;
+        let failNextDriveFetch = null;
+        let reviewStatuses = [401, 200];
+        let reviewCalls = 0;
+        global.fetch = async (url) => {{
+          if (String(url).endsWith("/review")) {{
+            reviewCalls += 1;
+            const st = reviewStatuses.length ? reviewStatuses.shift() : 200;
+            if (st === 401) return {{ ok: false, status: 401, json: async () => ({{ ok: false, error: "Invalid token" }}) }};
+            return {{ ok: true, status: 200, json: async () => ({{ ok: true, status: "done", passed: 1, remaining: 0 }}) }};
+          }}
+          return {{ ok: true, status: 200, json: async () => ({{ ok: true }}) }};
+        }};
+        let graderUrl = "";
+        const app = {{
+          getLang: () => "nl",
+          isConnected: () => connected,
+          getLangFolderId: async () => "lang-folder",
+          findFolder: async () => "ws-folder",
+          createFolder: async () => "ws-folder",
+          getGraderUrl: () => graderUrl,
+          getAccessToken: async () => "tok",
+          refreshAccessToken: async () => {{
+            refreshCalls += 1;
+            connected = true;
+            return "fresh-tok-" + refreshCalls;
+          }},
+          onDriveReady: () => {{}},
+          driveFetch: async (url, opts) => {{
+            if (failNextDriveFetch) {{
+              const errMsg = failNextDriveFetch;
+              failNextDriveFetch = null;
+              throw new Error(errMsg);
+            }}
+            connected = true;
+            if (opts && opts.method === "PATCH") {{
+              drivePatches.push({{ url: String(url), body: opts.body }});
+              return {{ ok: true, json: async () => ({{ id: "file-7", modifiedTime: "2026-12-29T15:00:00Z" }}) }};
+            }}
+            return {{ ok: true, json: async () => ({{ files: [] }}), text: async () => "" }};
+          }}
+        }};
+
+        (async () => {{
+          const ui = P.initPracticeUI(app);
+          ui.openWorksheet(sheetMd, {{ isDemo: false, fileId: "file-7", name: "les07_karakter_doordat_3.md", modifiedTime: "2026-12-29T14:00:00Z" }});
+
+          // 1) Manual Save Progress must still call driveFetch (to refresh token) instead of silently staying local
+          connected = false;
+          await ids["practice-save-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 20));
+          if (drivePatches.length !== 1 || !drivePatches[0].url.includes("file-7")) {{
+            throw new Error("Expected manual Save Progress to PATCH Drive even when token expired");
+          }}
+          if (downloadedFiles.length !== 0) {{
+            throw new Error("Save Progress should never download");
+          }}
+
+          // 2) Expire token again and click Submit Round 1 -> must proactively refresh token and PATCH Drive, NEVER download!
+          connected = false;
+          const refreshesBefore2 = refreshCalls;
+          await ids["practice-submit-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 20));
+          if (refreshCalls !== refreshesBefore2 + 1) {{
+            throw new Error("Expected Submit Round 1 to proactively call refreshAccessToken when expired");
+          }}
+          if (drivePatches.length !== 2 || !drivePatches[1].body.includes("status: submitted")) {{
+            throw new Error("Expected Submit Round 1 to PATCH Drive with status: submitted even when token expired");
+          }}
+          if (downloadedFiles.length !== 0) {{
+            throw new Error("Submit Round 1 must NOT silently download when token expired, downloaded: " + downloadedFiles.join(","));
+          }}
+
+          // 3) Token appears connected locally, but Drive PATCH fails with 401 -> must refresh token & retry PATCH + retry 401 on /review
+          ui.openWorksheet(sheetMd, {{ isDemo: false, fileId: "file-7", name: "les07_karakter_doordat_3.md", modifiedTime: "2026-12-29T14:00:00Z" }});
+          connected = true;
+          graderUrl = "https://grader.europe-west4.run.app";
+          failNextDriveFetch = "Drive API 401: Invalid Credentials";
+          const refreshesBefore3 = refreshCalls;
+          const patchesBefore3 = drivePatches.length;
+          await ids["practice-submit-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 30));
+          if (refreshCalls !== refreshesBefore3 + 2) {{
+            throw new Error("Expected 2 token refreshes (1 for Drive 401 retry + 1 for /review 401 retry), got: " + (refreshCalls - refreshesBefore3));
+          }}
+          if (drivePatches.length !== patchesBefore3 + 1) {{
+            throw new Error("Expected retried PATCH to succeed after token refresh");
+          }}
+          if (reviewCalls !== 2) {{
+            throw new Error("Expected /review to retry once after 401, calls: " + reviewCalls);
+          }}
+          graderUrl = "";
+
+          // 4) If popup is blocked / user cancels sign-in, Submit must show error & retry, NOT silently download or loop
+          ui.openWorksheet(sheetMd, {{ isDemo: false, fileId: "file-7", name: "les07_karakter_doordat_3.md", modifiedTime: "2026-12-29T14:00:00Z" }});
+          connected = true;
+          failNextDriveFetch = "Pop-up blocked — tap 'Sign in to Drive' to reconnect.";
+          const refreshesBefore4 = refreshCalls;
+          await ids["practice-submit-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 20));
+          if (refreshCalls !== refreshesBefore4) {{
+            throw new Error("Popup-blocked error should not trigger a second refresh loop");
+          }}
+          if (downloadedFiles.length !== 0) {{
+            throw new Error("Failed Submit must not silently download");
+          }}
+          if (ids["practice-submit-err"].classList.contains("hidden") || !ids["practice-submit-err"].textContent.includes("Submit failed")) {{
+            throw new Error("Expected visible Submit failed error, got: " + ids["practice-submit-err"].textContent);
+          }}
+
+          // 5) Explicit Download Submission button still downloads
+          await ids["practice-download-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 20));
+          if (downloadedFiles.length !== 1 || downloadedFiles[0] !== "les07_karakter_doordat_3.md") {{
+            throw new Error("Expected explicit Download button to download .md");
+          }}
+
+          // 6) Demo worksheet still downloads on Submit
+          ui.openWorksheet(sheetMd, {{ isDemo: true, name: "sample_worksheet.md" }});
+          await ids["practice-submit-btn"].dispatch("click");
+          await new Promise((r) => setTimeout(r, 20));
+          if (downloadedFiles.length !== 2 || downloadedFiles[1] !== "sample_worksheet.md") {{
+            throw new Error("Expected demo worksheet submit to download .md");
+          }}
+
+          console.log("EXPIRED TOKEN SUBMIT OK");
+        }})().catch((e) => {{ console.error(e); process.exit(1); }});
+        """
+        res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("EXPIRED TOKEN SUBMIT OK", res.stdout)
+
+    def test_practice_worksheet_grouping_and_titles_in_node(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not available")
+        practice_js = DOCS_DUET_DIR / "practice.js"
+        harness = f"""
+        const P = require({json.dumps(str(practice_js))});
+        const entries = [
+          {{ file: {{ name: "les05_1.md", modifiedTime: "2026-12-22T15:00:00Z" }}, meta: {{ lesson: "les05", title: "Les 5 — Oefenblad 1: Als ... dan ...", status: "done" }} }},
+          {{ file: {{ name: "les06_1.md", modifiedTime: "2026-12-25T15:00:00Z" }}, meta: {{ lesson: "les06", title: "Les 6 — Oefenblad 1: Ook al", status: "done" }} }},
+          {{ file: {{ name: "checkpoint_2.md", modifiedTime: "2026-12-22T20:00:00Z" }}, meta: {{ lesson: "checkpoint2", type: "checkpoint", title: "Zonder Hulp Checkpoint 2", status: "done" }} }},
+          {{ file: {{ name: "les07_1.md", modifiedTime: "2026-12-29T14:00:00Z" }}, meta: {{ lesson: "les07", theme: "Karakter & Doordat / Daardoor", title: "Les 7 — Oefenblad 1: Doordat vs. Daardoor", status: "done" }} }},
+          {{ file: {{ name: "les07_5.md", modifiedTime: "2026-12-29T13:00:00Z" }}, meta: {{ lesson: "les07", theme: "Karakter & Doordat / Daardoor", title: "Les 7 — Oefenblad 5: Mix", status: "open" }} }},
+          {{ file: {{ name: "les07_3.md", modifiedTime: "2026-12-29T15:00:00Z" }}, meta: {{ lesson: "les07", theme: "Karakter & Doordat / Daardoor", title: "Les 7 — Oefenblad 3: Contrastparen", status: "feedback" }} }},
+          {{ file: {{ name: "top50_2.md", modifiedTime: "2026-12-29T12:00:00Z" }}, meta: {{ lesson: "top50", theme: "Top 50 Onregelmatige Werkwoorden", type: "drill", title: "Top 50 Onregelmatige Werkwoorden — Deel 2", status: "open" }} }},
+          {{ file: {{ name: "top50_1.md", modifiedTime: "2026-12-29T11:00:00Z" }}, meta: {{ lesson: "top50", theme: "Top 50 Onregelmatige Werkwoorden", type: "drill", title: "Top 50 Onregelmatige Werkwoorden — Deel 1", status: "open" }} }}
+        ];
+
+        const groups = P.groupWorksheets(entries);
+        const labels = groups.map((g) => g.label);
+        if (labels[0] !== "Les 7 — Karakter & Doordat / Daardoor") throw new Error("Expected Les 7 with theme subtitle first, got: " + JSON.stringify(labels));
+        if (labels[1] !== "Top 50 Onregelmatige Werkwoorden") throw new Error("Expected Top 50 theme second, got: " + JSON.stringify(labels));
+
+        // Incomplete groups expanded by default, completed groups collapsed by default
+        if (!groups[0].defaultOpen || !groups[1].defaultOpen) throw new Error("Expected incomplete groups to be open by default");
+        const doneGroups = groups.slice(2);
+        if (doneGroups.some((g) => g.defaultOpen)) throw new Error("Expected all completed groups to be collapsed by default");
+        if (doneGroups[0].label !== "Les 6") throw new Error("Expected Les 6 before Les 5 in completed groups, got: " + JSON.stringify(doneGroups.map((g) => g.label)));
+
+        // Within Les 7: feedback -> open -> done
+        const les7Statuses = groups[0].entries.map((e) => e.meta.status);
+        if (JSON.stringify(les7Statuses) !== JSON.stringify(["feedback", "open", "done"])) {{
+          throw new Error("Unexpected Les 7 card order: " + JSON.stringify(les7Statuses));
+        }}
+
+        // Within Top 50: natural numeric order Deel 1 before Deel 2
+        const top50Titles = groups[1].entries.map((e) => P.stripGroupPrefixFromTitle(e.meta.title, groups[1].label));
+        if (JSON.stringify(top50Titles) !== JSON.stringify(["Deel 1", "Deel 2"])) {{
+          throw new Error("Unexpected Top 50 stripped titles: " + JSON.stringify(top50Titles));
+        }}
+
+        // Stripping lesson prefix uses stripPrefix ("Les 7") even when group label includes theme subtitle
+        const stripped = P.stripGroupPrefixFromTitle("Les 7 — Oefenblad 1: Doordat vs. Daardoor", groups[0].stripPrefix);
+        if (stripped !== "Oefenblad 1: Doordat vs. Daardoor") {{
+          throw new Error("Unexpected stripped title: " + stripped);
+        }}
+
+        // serializeWorksheetMarkdown preserves theme frontmatter
+        const parsedThemeDoc = P.parseWorksheetMarkdown("---\\nid: les07_1\\ntitle: Les 7 — Test\\nlesson: les07\\ntheme: Karakter & Doordat / Daardoor\\nround: 1\\nstatus: open\\n---\\n1. Vraag\\n[[input:q1]]\\n");
+        const serializedTheme = P.serializeWorksheetMarkdown(parsedThemeDoc, {{ q1: "antwoord" }}, {{}}, "submit", "2026-12-29T16:00:00Z");
+        if (!serializedTheme.includes("theme: Karakter & Doordat / Daardoor")) {{
+          throw new Error("serializeWorksheetMarkdown dropped theme frontmatter!");
+        }}
+
+        // Multi-language lesson prefix support (Italian)
+        const itGroup = P.deriveWorksheetGroup({{ meta: {{ lesson: "lezione03", title: "Lezione 3 — Passato Prossimo" }} }});
+        if (itGroup.label !== "Lezione 3" || itGroup.lessonNum !== 3) {{
+          throw new Error("Unexpected Italian lesson group: " + JSON.stringify(itGroup));
+        }}
+
+        console.log("WORKSHEET GROUPING OK");
+        """
+        res = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("WORKSHEET GROUPING OK", res.stdout)
+
     def test_silent_wav_header_and_b64_decoder_in_node(self) -> None:
         if not shutil.which("node"):
             self.skipTest("node not available")

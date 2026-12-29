@@ -504,7 +504,87 @@
       #setup-panel:not(.duet-detail-open) .duet-right-col { display: none; }
       #setup-panel.duet-detail-open #drive-section { display: none; }
     }
-    .ws-list-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .ws-groups { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .ws-group {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .ws-group.ws-group-done { background: var(--surface-alt); }
+    .ws-group-head {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .ws-group-head::-webkit-details-marker { display: none; }
+    .ws-group-head:hover { background: var(--surface-alt); }
+    .ws-group[open] > .ws-group-head { border-bottom: 1px solid var(--border); }
+    .ws-group-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .ws-group-chevron {
+      display: inline-block;
+      width: 14px;
+      color: var(--muted);
+      font-size: 12px;
+      transition: transform 0.14s ease;
+      flex-shrink: 0;
+    }
+    .ws-group[open] .ws-group-chevron { transform: rotate(90deg); }
+    .ws-group-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .ws-group-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .ws-group-count {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .ws-group-count.all-done { color: var(--green-text); }
+    .ws-group-bar {
+      width: 52px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+      overflow: hidden;
+      display: none;
+    }
+    .ws-group-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+    .ws-group-fill.all-done { background: var(--green); }
+    .ws-group-body { padding: 10px 12px 12px; }
+    .ws-list-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 0; }
+    .drill-item.ws-card-done { opacity: 0.8; background: var(--surface-alt); }
+    .drill-item.ws-card-done:hover { opacity: 1; }
+    @media (min-width: 520px) {
+      .ws-group-bar { display: block; }
+    }
     .ws-action-row { display: flex; flex-direction: column; gap: 8px; }
     @media (min-width: 600px) {
       .ws-action-row { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 10px; }
@@ -598,7 +678,7 @@
         <div id="practice-status" class="sub" style="margin-top: 6px;">
           Click 'Sign in to Drive' above to load worksheets, or try the built-in sample below.
         </div>
-        <div id="practice-list" class="ws-list-grid"></div>
+        <div id="practice-list" class="ws-groups"></div>
 
         <details style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px;">
           <summary>Try sample or open local Markdown worksheet</summary>
@@ -1160,6 +1240,7 @@
       } catch (_) {}
       drivePill.textContent = "Drive: Connected";
       drivePill.className = "pill pill-try hidden";
+      driveConnectBtn.classList.add("hidden");
     }
 
     function clearToken() {
@@ -1205,14 +1286,21 @@
       }
     }
 
-    function ensureToken(interactive) {
-      if (accessToken && Date.now() < tokenExpiryMs - 60000) {
+    function ensureToken(interactive, forceRefresh) {
+      if (!forceRefresh && accessToken && Date.now() < tokenExpiryMs - 60000) {
         drivePill.textContent = "Drive: Connected";
         drivePill.className = "pill pill-try hidden";
         return Promise.resolve(accessToken);
       }
+      if (forceRefresh) {
+        clearToken();
+      }
       if (pendingAuthPromise) {
-        return pendingAuthPromise;
+        if (interactive && !pendingAuthInteractive) {
+          finishPendingAuth(new Error("Superseded by interactive sign-in"));
+        } else {
+          return pendingAuthPromise;
+        }
       }
       if (!googleClientId) {
         if (interactive) driveConfigBox.classList.remove("hidden");
@@ -1250,6 +1338,9 @@
         }
         pendingAuthResolve = resolve;
         pendingAuthReject = reject;
+        pendingAuthTimer = setTimeout(function() {
+          finishPendingAuth(new Error("Sign-in timed out — please try again."));
+        }, interactive ? 90000 : 15000);
         var reqOpts = { prompt: interactive ? "" : "none" };
         if (savedEmail) reqOpts.hint = savedEmail;
         try {
@@ -1782,6 +1873,7 @@
       getLang: function() { return currentLang; },
       isConnected: function() { return !!(accessToken && Date.now() < tokenExpiryMs - 30000); },
       getAccessToken: function() { return ensureToken(true); },
+      refreshAccessToken: function() { return ensureToken(true, true); },
       getGraderUrl: getGraderUrl,
       refreshTracker: function() { if (trackerCtrl && trackerCtrl.refresh) trackerCtrl.refresh(); },
       driveFetch: driveFetch,
